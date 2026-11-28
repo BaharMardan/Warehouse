@@ -12,9 +12,15 @@ Insurance: base x 0.00055 x billed months. Without insurance the base is the rec
 customs value. With insurance it is the part of that value the tally's remaining
 cover does not reach; the cover is consumed in tally registration order
 (insurance_cover.py) and, inside a tally, by its receipts in invoice order.
+The receipt's customs value is its linked tally rows' values apportioned by
+cargo type: volumetric goods by the exact pallets taken from each row
+(FA_RECEIPT_PALLETS / the row's pallet count), weight and container goods by the
+declared-weight share (quantity share when a row has no weight). A general
+receipt takes its rows in full.
 
 Storage per cargo type:
-  weight      one row per linked tally line, its own rate, location and weight
+  weight      each line's weight rounded up to whole tons; optionally sum rows
+              with matching HS and location before rounding instead.
   volumetric  one row per linked tally detail using explicitly recorded pallets.
               Legacy receipts without row counts may use their total only when
               all linked lines have the same goods code and location.
@@ -235,13 +241,30 @@ def _single_rate(lines, message: str):
 
 
 def storage_rows(cargo: str, lines: list[dict], days: int, *, pallets=None,
-                 container_weights: Optional[dict] = None) -> list[InvoiceRow]:
+                 container_weights: Optional[dict] = None,
+                 group_weight_storage: bool = False) -> list[InvoiceRow]:
     """lines: the receipt's linked tally rows, with weight_kg and quantity already
     multiplied by this receipt's share of each row."""
     if not lines:
         raise ValueError("ردیف‌های اصلی تالی متعلق به این قبض را انتخاب کنید")
 
     if cargo == "weight":
+        if group_weight_storage:
+            groups = OrderedDict()
+            for index, line in enumerate(lines):
+                hs = str(line.get('hscode') or '').strip().upper()
+                key = (hs or ('missing', index), _location(line).multiplier)
+                groups.setdefault(key, []).append(line)
+            combined = []
+            for group in groups.values():
+                if len({(_dec(r.get('storage_price')), r.get('goods_group')) for r in group}) != 1:
+                    raise ValueError('ردیف‌های دارای HS Code و ضریب محل مشترک، نرخ یا گروه کالای متفاوت دارند؛ ابتدا نرخ‌ها را یکسان کنید')
+                weights = [_dec(r.get('weight_kg')) for r in group]
+                if any(not w.is_finite() or w < 0 for w in weights):
+                    raise ValueError('وزن اظهار باید عدد نامنفی و معتبر باشد')
+                combined.append({**group[0], 'weight_kg': sum(weights, Decimal(0)),
+                                 'quantity': sum((_dec(r.get('quantity')) for r in group), Decimal(0))})
+            lines = combined
         rows = []
         for line in lines:
             try:

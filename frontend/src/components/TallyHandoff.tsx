@@ -425,6 +425,7 @@ import { errorMessage } from '../api/client'
 import { PalletRows, type PalletEntry } from './PalletRows'
 import { KEEPER_QUEUE_KEY, handoffApi, handoffKey, type HandoffState, type CargoTypeAnswer } from '../api/handoff'
 import { usePermissions } from '../auth/usePermissions'
+import { ForkliftDriverNote } from './ForkliftDriverNote'
 
 /**
  * The tally's handoff between the operator and the warehouse keeper.
@@ -515,7 +516,10 @@ export function HandoffBanner({ state }: { state: HandoffState | undefined }) {
           loading={previous.isPending} onClick={() => {
             if (window.confirm('تالی به مرحله قبل برگردد؟')) previous.mutate(undefined as never)
           }}>بازگشت به مرحله قبل</Button>}
-        {answer && <Text size="sm" fw={600}>{answer}</Text>}
+        <Group gap="lg">
+          {answer && <Text size="sm" fw={600}>{answer}</Text>}
+          {state.forklift_driver_name?.trim() && <Text size="sm" fw={600}>نام رانندهٔ لیفتراک: {state.forklift_driver_name.trim()}</Text>}
+        </Group>
       </Group>
     </Paper>
   )
@@ -627,6 +631,8 @@ export function VolumetricCard({ tallyId, state }: {
   if (!state.can_edit_services && state.cargo_type !== 'volumetric') return null
   const pending = save.isPending || pallets.isPending
   return <Paper className="tally-detail-section volumetric-card" radius="xl" dir="rtl" p="md">
+    <Group justify="space-between" align="start">
+    <Stack gap={0}>
     <Text fw={700} mb="sm">نوع بار چیست؟</Text>
     <Radio.Group value={state.cargo_type ?? ''} onChange={value => {
       if (value === 'weight' || value === 'volumetric' || value === 'container') {
@@ -639,6 +645,9 @@ export function VolumetricCard({ tallyId, state }: {
         <Radio value="container" label="کانتینری" disabled={!state.can_edit_services || pending} />
       </Group>
     </Radio.Group>
+    </Stack>
+    <ForkliftDriverNote key={tallyId} tallyId={tallyId} />
+    </Group>
     {state.cargo_type === 'volumetric' && <>
       <Text size="sm" c="dimmed" mb="sm">تعداد پالت کالای هر ردیف را وارد کنید. ردیف‌های دارای حامل تکراری، جداگانه ثبت می‌شوند.</Text>
       <PalletRows key={tallyId} rows={state.pallet_rows ?? []} editable={state.can_edit_pallets}

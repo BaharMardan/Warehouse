@@ -175,24 +175,43 @@ FROM "FA_TALI_HEADER" t WHERE t."ID_TALI" = :tid
 # be consumed in registration order (insurance_cover.py). Same SQL as the banner.
 INSURANCE_HEADERS_SQL = cover_sql.HEADERS_SQL
 INSURANCE_TOTALS_SQL = cover_sql.TOTALS_SQL
+# Share of one linked tally row's customs value that belongs to a receipt.
+# Volumetric goods follow the exact pallets this receipt took from that row
+# (FA_RECEIPT_PALLETS), never the declared-weight share and never the receipt's
+# pallet count spread over every linked row. Weight and container goods follow
+# the declared-weight share; a row without weight follows the linked quantity
+# share, and a general receipt takes all of its rows.
+CUSTOMS_SHARE_SQL = """
+CASE WHEN NVL(h."IS_MASTER", 'no') = 'yes' THEN 1
+     WHEN NVL(t."IS_VOLUMETRIC", 'no') IN ('yes', 'volumetric')
+          THEN CASE WHEN NVL(COALESCE(d."ROW_PALLETS", d."NUMBER_PALLET"), 0) > 0
+                    THEN NVL(a."PALLETS", 0) / COALESCE(d."ROW_PALLETS", d."NUMBER_PALLET")
+                    ELSE 0 END
+     WHEN NVL(d."WEIGHTE", 0) > 0 THEN m."WEIGHT_SHARE"
+     ELSE m."QUANTITY_SHARE" END
+"""
+
 # Customs value linked to this receipt and to the tally's already-invoiced
-# receipts. A row's value follows its declared-weight share. A row without
-# weight follows the receipt's pallet share (receipt pallets / tally pallets; a
-# general receipt takes all); only when no pallet count exists either does the
-# linked quantity share apply.
-RECEIPT_CUSTOMS_SQL = """
+# receipts, each row apportioned by CUSTOMS_SHARE_SQL. missing_pallet_rows counts
+# the volumetric rows whose pallet allocation was never saved: their exact share
+# is unknown, so the invoice is refused instead of charging zero.
+RECEIPT_CUSTOMS_SQL = f"""
 SELECT m."RECEIPT_ID" AS receipt_id,
-       SUM(NVL(d."CUSTOMS_VALUE", 0) *
-           CASE WHEN NVL(d."WEIGHTE", 0) > 0 THEN m."WEIGHT_SHARE"
-                WHEN NVL(h."IS_MASTER", 'no') = 'yes' THEN 1
-                WHEN NVL(t."VOLUMETRIC_PALLETS", 0) > 0 AND NVL(h."PALLET_QUANTITY", 0) > 0
-                     THEN h."PALLET_QUANTITY" / t."VOLUMETRIC_PALLETS"
-                ELSE m."QUANTITY_SHARE" END)
-           AS customs_value
+       SUM(NVL(d."CUSTOMS_VALUE", 0) * ({CUSTOMS_SHARE_SQL})) AS customs_value,
+       SUM(CASE WHEN NVL(h."IS_MASTER", 'no') <> 'yes'
+                 AND NVL(t."IS_VOLUMETRIC", 'no') IN ('yes', 'volumetric')
+                 AND (COALESCE(d."ROW_PALLETS", d."NUMBER_PALLET") IS NULL
+                      OR a."PALLETS" IS NULL
+                      OR a."PALLETS" < 0
+                      OR COALESCE(d."ROW_PALLETS", d."NUMBER_PALLET") < 0
+                      OR a."PALLETS" > COALESCE(d."ROW_PALLETS", d."NUMBER_PALLET"))
+                THEN 1 ELSE 0 END) AS missing_pallet_rows
 FROM "FA_GHABZ_TALLY_SOURCE" m
 JOIN "FA_TALI_DETAILES" d ON d."ID_TALI_DETAILS" = m."TALLY_DETAIL_ID"
 JOIN "fa_ghabz_anbar_header" h ON h."ID_ghabz" = m."RECEIPT_ID"
 JOIN "FA_TALI_HEADER" t ON t."ID_TALI" = h."TALI_ID"
+LEFT JOIN "FA_RECEIPT_PALLETS" a ON a."RECEIPT_ID" = m."RECEIPT_ID"
+     AND a."TALLY_DETAIL_ID" = d."ID_TALI_DETAILS"
 WHERE h."TALI_ID" = :tid AND h."IS_DELETED" = 'no' AND d."IS_DELETED" = 'no'
   AND (m."RECEIPT_ID" = :rid OR EXISTS (
         SELECT 1 FROM "FA_SORAT_HESAB_HEADER" i
@@ -528,8 +547,12 @@ def calculate_invoice(cur, current, tally, payload):
     pallets = (tally["volumetric_pallets"] if current["is_master"] == "yes"
                else current["pallet_quantity"])
     try:
+        preference = (db.one(cur, '''SELECT "GROUP_WEIGHT_STORAGE" AS enabled
+            FROM "FA_TALLY_RECEIPT_LAYOUT" WHERE "TALLY_ID" = :tid''',
+            {'tid': current['tally_id']}) if cargo == 'weight' else None)
         storage = ri.storage_rows(cargo, lines, days.billed, pallets=pallets,
-                                  container_weights=container_weights)
+                                  container_weights=container_weights,
+                                  group_weight_storage=bool(preference and preference.get('enabled') == 'yes'))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -568,8 +591,15 @@ def calculate_invoice(cur, current, tally, payload):
     cover = insurance_cover(
         current["tally_id"], db.rows(cur, INSURANCE_HEADERS_SQL),
         {int(row["id_tali"]): row for row in db.rows(cur, INSURANCE_TOTALS_SQL)})
-    values = {int(row["receipt_id"]): row["customs_value"] for row in
-              db.rows(cur, RECEIPT_CUSTOMS_SQL, {"tid": current["tally_id"], "rid": receipt_id})}
+    customs_rows = db.rows(cur, RECEIPT_CUSTOMS_SQL,
+                           {"tid": current["tally_id"], "rid": receipt_id})
+    values = {int(row["receipt_id"]): row["customs_value"] for row in customs_rows}
+    incomplete = [str(row['receipt_id']) for row in customs_rows
+                  if int(row.get('missing_pallet_rows') or 0) > 0]
+    if incomplete:
+        db.conflict("اطلاعات تعداد یا سهم پالت ردیف‌ها در قبض‌های " + '، '.join(incomplete)
+                    + " ناقص یا نامعتبر است؛ برای محاسبهٔ بیمه، تعداد پالت ردیف تالی و تخصیص پالت قبض را تکمیل کنید. "
+                    "ثبت صفر مجاز است؛ پالت تخصیص‌یافته نباید از پالت ردیف بیشتر باشد")
     insurance = ri.insurance_row(
         values.pop(receipt_id, 0), cover,
         sum((decimal(value) for value in values.values()), Decimal(0)), days.billed,

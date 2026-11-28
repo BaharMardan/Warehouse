@@ -46,6 +46,8 @@ def wired(monkeypatch):
                         lambda *a, **k: (state["current"], [state["current"]], TALLY))
 
     def one(_cur, sql, params=None):
+        if '"GROUP_WEIGHT_STORAGE" AS enabled' in sql:
+            return {'enabled': state.get('group_weight_storage', 'no')}
         if sql == api.TEHRAN_TODAY_SQL:
             return {"today": datetime.combine(from_jalali(1405, 2, 1), datetime.min.time())}
         if sql == api.DEDUCTIONS_SQL:
@@ -161,6 +163,22 @@ def test_uninsured_tally_is_charged_on_the_receipts_customs_value(wired):
     assert insurance[0]["price"] == Decimal(165000)   # 300,000,000 x 0.00055 x 1
 
 
+def test_invoice_uses_saved_weight_grouping_preference(wired, monkeypatch):
+    state, _, cur = wired
+    state['group_weight_storage'] = 'yes'
+    original_rows = receipt_db.rows
+    def rows(cursor, sql, params=None):
+        if sql == api.RECEIPT_STORAGE_SQL:
+            return [{**LINE, 'weight_kg': Decimal('11800.25')},
+                    {**LINE, 'id': 2, 'weight_kg': Decimal('11800.25')}]
+        return original_rows(cursor, sql, params)
+    monkeypatch.setattr(receipt_db, 'rows', rows)
+    issue_with_preview(1, {'id': 1}, api.InvoiceIssueInput(apply_deductions=False))
+    storage = [r for r in saved_rows(cur) if r['kind'] == 'storage']
+    assert len(storage) == 1
+    assert storage[0]['price'] == Decimal(56003 * 24 * 30) * Decimal('1.5')
+
+
 def test_missing_customs_needs_confirmation_with_a_clear_error(wired):
     state, conn, cur = wired
     state["missing"] = [{"id": 1, "hscode": "7208", "description": "ورق"}]
@@ -180,6 +198,31 @@ def test_confirmed_missing_customs_issues_with_a_zero_insurance_row(wired):
                                                            confirm_missing_customs=True))
     insurance = [r for r in saved_rows(cur) if r["kind"] == "insurance"]
     assert insurance[0]["price"] == 0 and "(ردیف‌ها: 7208)" in insurance[0]["note"]
+
+
+def test_volumetric_receipt_without_saved_pallets_is_refused(wired):
+    state, conn, cur = wired
+    state["receipt_values"] = [{"receipt_id": 1, "customs_value": 0,
+                                "missing_pallet_rows": 1}]
+    with pytest.raises(HTTPException) as exc:
+        issue_with_preview(1, {"id": 1}, api.InvoiceIssueInput(apply_deductions=False))
+    assert exc.value.status_code == 409
+    assert "سهم پالت" in exc.value.detail
+    cur.executemany.assert_not_called()
+    conn.commit.assert_not_called()
+
+
+def test_incomplete_prior_receipt_cannot_silently_reduce_insurance_cover(wired):
+    state, conn, cur = wired
+    state['receipt_values'] = [
+        {'receipt_id': 1, 'customs_value': 300_000_000, 'missing_pallet_rows': 0},
+        {'receipt_id': 22, 'customs_value': 0, 'missing_pallet_rows': 1},
+    ]
+    with pytest.raises(HTTPException) as exc:
+        issue_with_preview(1, {'id': 1}, api.InvoiceIssueInput(apply_deductions=False))
+    assert exc.value.status_code == 409
+    assert '22' in exc.value.detail
+    conn.commit.assert_not_called()
 
 
 @pytest.mark.parametrize("code,rate,extra,expected", [

@@ -55,6 +55,7 @@ SELECT h."ID_TALI" AS id_tali,
          ELSE h."IS_VOLUMETRIC"
        END AS cargo_type,
        h."VOLUMETRIC_PALLETS" AS volumetric_pallets,
+       h."FORKLIFT_DRIVER_NAME" AS forklift_driver_name,
        (SELECT COUNT(*)
           FROM "FA_TALI_DETAILES" d
          WHERE d."ID_HEADERS_TALI" = h."ID_TALI"

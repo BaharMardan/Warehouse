@@ -17,6 +17,7 @@ export interface HandoffState {
   returned_at_display: string | null
   returned_by: string | null
   cargo_type: 'weight' | 'volumetric' | 'container' | null
+  forklift_driver_name?: string | null
   volumetric_pallets: number | null
   pallet_rows: PalletRow[]
   can_edit_pallets: boolean

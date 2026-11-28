@@ -136,14 +136,13 @@ def test_location_rejects_missing_or_unknown(bad):
 def test_weight_storage_converts_kg_to_tons():
     charge = storage_charge("weight", rate=56003, loc=location("انبارداری مسقف"),
                             days=30, weight_kg=435436)
-    # Exact declared weight is converted to tons without rounding.
-    assert charge.amount == Decimal(1097357504)
-    assert charge.note == "56,003 × 1.5 (مسقف 50٪) × 435,436 کیلوگرم ÷ 1,000 × 30 روز = 1,097,357,504"
+    assert charge.amount == Decimal(1098778860)  # 436 whole tons
+    assert 'گرد به بالا 436 تن' in charge.note
 
 
-def test_weight_storage_preserves_fractional_tons():
+def test_weight_storage_rounds_fractional_tons_up():
     charge = storage_charge("weight", rate=56003, loc=location("مسقف"), days=30, weight_kg=100)
-    assert charge.amount == Decimal(252014)   # Exact 0.1 ton; only final rials rounded
+    assert charge.amount == Decimal(2520135)   # 0.1 ton rounds up to one ton
 
 
 def test_volumetric_storage_uses_the_given_pallets():
