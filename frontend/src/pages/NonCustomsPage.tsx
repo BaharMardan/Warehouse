@@ -68,6 +68,14 @@ export function NonCustomsPage() {
   }, [registerOpen, today.data])
   const [settled, setSettled] = useState(false)
   const [request, setRequest] = useState('')
+  const [deleteRow, setDeleteRow] = useState<Row | null>(null)
+  const remove = useMutation({
+    mutationFn: (row: Row) => apiSend(`/non-customs/receipts/${row.receipt_id}/rows/${row.source_id}`, 'DELETE'),
+    onSuccess: async () => {
+      setDeleteRow(null)
+      await Promise.all([['non-customs'], ['non-customs-candidates'], ['reports', 'non-customs-stock'], ['remaining-options']].map(queryKey => qc.invalidateQueries({ queryKey })))
+    },
+  })
   const close = () => { setRegisterOpen(false); setExitRow(null) }
   const save = useMutation({
     mutationFn: () => {
@@ -116,6 +124,7 @@ export function NonCustomsPage() {
           {can('invoice.issue') && r.invoice_active === 1 && <Button size="xs" onClick={() => setBilling(r.receipt_id)}>صدور صورتحساب باقی‌مانده</Button>}
           {r.invoice_active !== 1 && <Text c="red">صورتحساب اصلی باطل شده؛ بررسی لازم است</Text>}
           {can('non_customs.operations') && <Button size="xs" variant="light" onClick={() => { reset(); setRequest(crypto.randomUUID()); setExitRow(r) }}>ثبت خروج</Button>}
+          {can('non_customs.operations') && <Button size="xs" color="red" variant="light" onClick={() => { remove.reset(); setDeleteRow(r) }}>حذف</Button>}
         </Group></Table.Td></Table.Tr>)}
         {!rows.length && <Table.Tr><Table.Td colSpan={8}>کالایی در این فهرست موجود نیست.</Table.Td></Table.Tr>}
       </Table.Tbody></Table></Table.ScrollContainer>
@@ -172,5 +181,13 @@ export function NonCustomsPage() {
       </Stack>
     </Modal>
     {billing !== null && <RemainingInvoiceModal receiptId={billing} nonCustoms close={() => setBilling(null)} />}
+    <Modal opened={deleteRow !== null} onClose={() => { if (!remove.isPending) setDeleteRow(null) }} title="حذف ثبت اشتباه موجودی" dir="rtl">
+      <Stack>
+        <Text>ثبت موجودی {deleteRow?.description} برای تالی {deleteRow?.tally_number} حذف شود؟</Text>
+        <Text size="sm" c="dimmed">موجودی فعلی از فهرست حذف می‌شود؛ سوابق خروج قبلی حفظ می‌شوند و امکان افزودن مجدد کالا باقی می‌ماند.</Text>
+        {remove.error && <Alert color="red">{errorMessage(remove.error, 'حذف انجام نشد.')}</Alert>}
+        <Button color="red" loading={remove.isPending} onClick={() => { if (deleteRow) remove.mutate(deleteRow) }}>حذف موجودی</Button>
+      </Stack>
+    </Modal>
   </Stack>
 }

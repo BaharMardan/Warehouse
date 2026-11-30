@@ -26,18 +26,32 @@ CANDIDATES_SQL = """SELECT r."ID_ghabz" AS receipt_id, r."TALI_ID" AS tally_id,
  t."IS_VOLUMETRIC" AS cargo, i."ID_SORAT" AS invoice_id,
  TRUNC(i."SORAT_CREATE_AT") AS invoice_date,
  COALESCE(o."COMPANY_NAME", TRIM(o."NAME" || ' ' || o."FAMILY")) AS owner_name,
- NVL(d."WEIGHTE",0) * NVL(s."WEIGHT_SHARE",0) AS weight,
- NVL(d."NUMBER_KALA",0) * NVL(s."QUANTITY_SHARE",0) AS quantity,
- CASE WHEN r."IS_MASTER" = 'yes'
+ GREATEST(0, NVL(d."WEIGHTE",0) * NVL(s."WEIGHT_SHARE",0) -
+   GREATEST(0, NVL(n."WEIGHT",0) - NVL(e.weight,0))) AS weight,
+ GREATEST(0, NVL(d."NUMBER_KALA",0) * NVL(s."QUANTITY_SHARE",0) -
+   GREATEST(0, NVL(n."QUANTITY",0) - NVL(e.quantity,0))) AS quantity,
+ GREATEST(0, CASE WHEN r."IS_MASTER" = 'yes'
       THEN COALESCE(d."ROW_PALLETS", d."NUMBER_PALLET", 0)
-      ELSE NVL(p."PALLETS", 0) END AS pallets
+      ELSE NVL(p."PALLETS", 0) END -
+   GREATEST(0, NVL(n."PALLETS",0) - NVL(e.pallets,0))) AS pallets,
+ GREATEST(0, NVL(n."WEIGHT",0) - NVL(e.weight,0)) AS current_weight,
+ GREATEST(0, NVL(n."QUANTITY",0) - NVL(e.quantity,0)) AS current_quantity,
+ GREATEST(0, NVL(n."PALLETS",0) - NVL(e.pallets,0)) AS current_pallets
  FROM "fa_ghabz_anbar_header" r
  JOIN "FA_TALI_HEADER" t ON t."ID_TALI" = r."TALI_ID" AND t."IS_DELETED" = 'no'
  JOIN "FA_GHABZ_TALLY_SOURCE" s ON s."RECEIPT_ID" = r."ID_ghabz"
  JOIN "FA_TALI_DETAILES" d ON d."ID_TALI_DETAILS" = s."TALLY_DETAIL_ID"
    AND d."ID_HEADERS_TALI" = t."ID_TALI" AND d."IS_DELETED" = 'no'
- JOIN "FA_SORAT_HESAB_HEADER" i ON i."ID_GHABZ_ANBAR" = r."ID_ghabz"
-   AND NVL(i."SORAT_IS_DELETED", 'no') = 'no'
+ JOIN (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY x."ID_GHABZ_ANBAR"
+       ORDER BY CASE WHEN NVL(x."SORAT_IS_DELETED", 'no') = 'no' THEN 0 ELSE 1 END,
+       x."ID_SORAT" DESC) AS choice
+       FROM "FA_SORAT_HESAB_HEADER" x WHERE NOT EXISTS (
+       SELECT 1 FROM "FA_REMAINING_INVOICE" z WHERE z."INVOICE_ID" = x."ID_SORAT")) i
+   ON i."ID_GHABZ_ANBAR" = r."ID_ghabz" AND i.choice = 1
+ LEFT JOIN "FA_NON_CUSTOMS" n ON n."RECEIPT_ID" = r."ID_ghabz" AND n."SOURCE_ID" = d."ID_TALI_DETAILS"
+ LEFT JOIN (SELECT "RECEIPT_ID", "SOURCE_ID", SUM("WEIGHT") AS weight,
+       SUM("QUANTITY") AS quantity, SUM("PALLETS") AS pallets FROM "FA_NON_CUSTOMS_EXIT"
+       GROUP BY "RECEIPT_ID", "SOURCE_ID") e ON e."RECEIPT_ID" = n."RECEIPT_ID" AND e."SOURCE_ID" = n."SOURCE_ID"
  LEFT JOIN "FA_RECEIPT_PALLETS" p ON p."RECEIPT_ID" = r."ID_ghabz"
    AND p."TALLY_DETAIL_ID" = d."ID_TALI_DETAILS"
  LEFT JOIN "FA_PRODUCT_OWNER" o ON o."ID_OWNER" = t."ID_PRODUCT_OWNEAR"
@@ -145,12 +159,9 @@ def server_today():
 def candidates():
     with get_connection() as conn:
         with conn.cursor() as cur:
-            used = {(r["receipt_id"], r["source_id"]) for r in db.rows(cur,
-                'SELECT "RECEIPT_ID" AS receipt_id, "SOURCE_ID" AS source_id FROM "FA_NON_CUSTOMS"')}
             available = db.rows(cur, CANDIDATES_SQL)
             counts = Counter((r["receipt_id"], r["source_id"]) for r in available)
-            items = [r for r in available if counts[(r["receipt_id"], r["source_id"])] == 1
-                     and (r["receipt_id"], r["source_id"]) not in used]
+            items = [r for r in available if counts[(r["receipt_id"], r["source_id"])] == 1]
     return serializable(items)
 
 def validate_registration_date(start_date, settlement_confirmed):
@@ -168,22 +179,27 @@ def insert_registrations(cur, selections, start_date, actor, tally_id=None):
         if key in seen:
             raise HTTPException(422, "یک ردیف از یک قبض را نمی‌توان دوبار انتخاب کرد")
         seen.add(key)
-        if db.one(cur, 'SELECT 1 AS found FROM "FA_NON_CUSTOMS" WHERE "RECEIPT_ID"=:rid AND "SOURCE_ID"=:sid',
-                  {"rid": receipt_id, "sid": row.source_id}):
-            raise HTTPException(409, "این ردیف قبلاً ثبت شده است")
         matches = [r for r in available if r["receipt_id"] == receipt_id
                    and r["source_id"] == row.source_id
                    and (tally_id is None or r["tally_id"] == tally_id)]
         if len(matches) != 1:
-            raise HTTPException(409, "ردیف باید متعلق به تالی انتخاب‌شده و دارای صورتحساب اصلی فعال و یکتا باشد")
+            raise HTTPException(409, "ردیف باید متعلق به تالی انتخاب‌شده و دارای سابقه صورتحساب اصلی باشد")
         source = matches[0]
         if start_date < source["invoice_date"].date():
             raise HTTPException(422, "تاریخ شروع نمی‌تواند قبل از صدور صورتحساب اصلی باشد")
         values = validate_amounts(row, source, source["cargo"])
         pending.append({"rid": receipt_id, "sid": row.source_id, "iid": source["invoice_id"],
-                        **values, "start_date": start_date, "actor": actor})
+                        **values, "start_date": start_date, "actor": actor,
+                        "new_period": int(not any(source.get('current_' + k, 0) > 0 for k in ('weight','quantity','pallets')))})
     for values in pending:
-        cur.execute("""INSERT INTO "FA_NON_CUSTOMS"
+        cur.execute("""MERGE INTO "FA_NON_CUSTOMS" n
+            USING (SELECT :rid AS rid, :sid AS sid FROM dual) s
+            ON (n."RECEIPT_ID"=s.rid AND n."SOURCE_ID"=s.sid)
+            WHEN MATCHED THEN UPDATE SET n."WEIGHT"=n."WEIGHT"+:weight,
+              n."QUANTITY"=n."QUANTITY"+:quantity, n."PALLETS"=n."PALLETS"+:pallets,
+              n."START_DATE"=CASE WHEN :new_period=1 THEN :start_date ELSE n."START_DATE" END,
+              n."ORIGINAL_INVOICE_ID"=CASE WHEN :new_period=1 THEN :iid ELSE n."ORIGINAL_INVOICE_ID" END
+            WHEN NOT MATCHED THEN INSERT
             ("RECEIPT_ID","SOURCE_ID","ORIGINAL_INVOICE_ID","WEIGHT","QUANTITY","PALLETS","START_DATE","CREATED_BY")
             VALUES (:rid,:sid,:iid,:weight,:quantity,:pallets,:start_date,:actor)""", values)
 
@@ -230,3 +246,40 @@ def record_exit(receipt_id: int, source_id: int, payload: Exit, user=Depends(req
                 {"request_id": str(payload.request_id), "rid": receipt_id, "sid": source_id, **values, "actor": user["id"]})
         conn.commit()
     return {"recorded": True}
+
+
+@router.delete('/receipts/{receipt_id}/rows/{source_id}')
+def delete_registration(receipt_id: int, source_id: int,
+                        user=Depends(require_permission('non_customs.operations'))):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            db.receipt(cur, receipt_id, lock=True)
+            entry = db.one(cur, '''SELECT 1 AS found FROM "FA_NON_CUSTOMS"
+                WHERE "RECEIPT_ID"=:rid AND "SOURCE_ID"=:sid''', {'rid':receipt_id,'sid':source_id})
+            if not entry:
+                raise HTTPException(404, 'ردیف موجودی یافت نشد')
+            has_exits = db.one(cur, '''SELECT 1 AS found FROM "FA_NON_CUSTOMS_EXIT"
+                WHERE "RECEIPT_ID"=:rid AND "SOURCE_ID"=:sid FETCH FIRST 1 ROWS ONLY''',
+                {'rid':receipt_id,'sid':source_id})
+            if db.one(cur, '''SELECT 1 AS found FROM "FA_REMAINING_INVOICE" x
+                JOIN "FA_SORAT_HESAB_HEADER" i ON i."ID_SORAT"=x."INVOICE_ID"
+                WHERE x."RECEIPT_ID"=:rid AND NVL(i."SORAT_IS_DELETED",'no')='no'
+                FETCH FIRST 1 ROWS ONLY''', {'rid':receipt_id}):
+                raise HTTPException(409, 'ابتدا صورتحساب‌های باقی‌مانده فعال این قبض را باطل کنید')
+            if has_exits:
+                # Remove the current balance, retaining the parent required by
+                # historical exit records and their idempotency request IDs.
+                cur.execute('''UPDATE "FA_NON_CUSTOMS" n SET
+                    "WEIGHT"=(SELECT NVL(SUM(e."WEIGHT"),0) FROM "FA_NON_CUSTOMS_EXIT" e
+                        WHERE e."RECEIPT_ID"=n."RECEIPT_ID" AND e."SOURCE_ID"=n."SOURCE_ID"),
+                    "QUANTITY"=(SELECT NVL(SUM(e."QUANTITY"),0) FROM "FA_NON_CUSTOMS_EXIT" e
+                        WHERE e."RECEIPT_ID"=n."RECEIPT_ID" AND e."SOURCE_ID"=n."SOURCE_ID"),
+                    "PALLETS"=(SELECT NVL(SUM(e."PALLETS"),0) FROM "FA_NON_CUSTOMS_EXIT" e
+                        WHERE e."RECEIPT_ID"=n."RECEIPT_ID" AND e."SOURCE_ID"=n."SOURCE_ID")
+                    WHERE n."RECEIPT_ID"=:rid AND n."SOURCE_ID"=:sid''',
+                    {'rid':receipt_id,'sid':source_id})
+            else:
+                cur.execute('''DELETE FROM "FA_NON_CUSTOMS" WHERE "RECEIPT_ID"=:rid AND "SOURCE_ID"=:sid''',
+                            {'rid':receipt_id,'sid':source_id})
+        conn.commit()
+    return {'deleted':True}

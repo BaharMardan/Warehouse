@@ -337,7 +337,13 @@ def cancel_invoice(invoice_id: int, user: dict = Depends(require_permission("wor
                  JOIN "FA_SORAT_HESAB_HEADER" child ON child."ID_SORAT" = r."INVOICE_ID"
                  WHERE r."ORIGINAL_INVOICE_ID" = :id AND NVL(child."SORAT_IS_DELETED", 'no') = 'no') AS remaining_count,
                 (SELECT COUNT(*) FROM "FA_NON_CUSTOMS" n
-                 WHERE n."ORIGINAL_INVOICE_ID" = :id) AS non_customs_count
+                 WHERE n."ORIGINAL_INVOICE_ID" = :id AND (
+                   n."WEIGHT" > NVL((SELECT SUM(e."WEIGHT") FROM "FA_NON_CUSTOMS_EXIT" e
+                     WHERE e."RECEIPT_ID"=n."RECEIPT_ID" AND e."SOURCE_ID"=n."SOURCE_ID"),0)
+                   OR n."QUANTITY" > NVL((SELECT SUM(e."QUANTITY") FROM "FA_NON_CUSTOMS_EXIT" e
+                     WHERE e."RECEIPT_ID"=n."RECEIPT_ID" AND e."SOURCE_ID"=n."SOURCE_ID"),0)
+                   OR n."PALLETS" > NVL((SELECT SUM(e."PALLETS") FROM "FA_NON_CUSTOMS_EXIT" e
+                     WHERE e."RECEIPT_ID"=n."RECEIPT_ID" AND e."SOURCE_ID"=n."SOURCE_ID"),0))) AS non_customs_count
                 FROM "FA_SORAT_HESAB_HEADER"
                 WHERE "ID_SORAT" = :id AND NVL("SORAT_IS_DELETED", 'no') = 'no'
                 FOR UPDATE""", {"id": invoice_id})
