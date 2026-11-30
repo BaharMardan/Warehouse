@@ -132,7 +132,7 @@ function IncomePrint({ sections, from, to, category, ownerId }: { sections: stri
             {lines.data.lines.map((l, index) => (
               <tr key={l.line_id}>
                 <td>{(index + 1).toLocaleString('en-US')}</td>
-                <td>{jalali(l.issued_at)}</td><td>{ltr(l.invoice_number ?? l.invoice_id)}</td><td>{l.tally_number ?? '—'}</td>
+                <td>{jalali(l.issued_at)}</td><td>{ltr(l.invoice_number ?? l.invoice_id)}{l.is_non_customs === 1 ? ' (غیر گمرکی)' : ''}</td><td>{l.tally_number ?? '—'}</td>
                 <td>{ltr(l.receipt_number ?? '—')}</td><td className="rp-text">{l.buyer_name ?? '—'}</td>
                 <td className="rp-text">{l.category_label}</td><td className="rp-text">{l.description ?? '—'}</td>
                 <td>{ltr(money(l.amount))}</td>

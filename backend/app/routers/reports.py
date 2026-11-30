@@ -30,7 +30,13 @@ SELECT s."ID_SORAT" AS invoice_id, s."INVOICE_NUMBER" AS invoice_number, s."SORA
        d."ID_SORA_DETAILS" AS line_id, d."ROW_KIND" AS row_kind,
        d."DESCRIPTION" AS description, d."NUMBER_KALA" AS quantity, d."WEIGHTE" AS weight,
        NVL(d."PRICE_DETAILS", 0) - NVL(d."TAKHFIF_DETAILS", 0) AS amount,
-       rem."ORIGINAL_INVOICE_ID" AS original_invoice_id
+       rem."ORIGINAL_INVOICE_ID" AS original_invoice_id,
+       CASE WHEN COALESCE(JSON_VALUE(rem."SNAPSHOT_JSON", '$.non_customs' NULL ON ERROR),
+          CASE WHEN EXISTS (SELECT 1 FROM "FA_NON_CUSTOMS" n
+            WHERE n."RECEIPT_ID"=s."ID_GHABZ_ANBAR"
+              AND n."ORIGINAL_INVOICE_ID"=rem."ORIGINAL_INVOICE_ID"
+              AND n."CREATED_AT" <= s."SORAT_CREATE_AT") THEN 'true' ELSE 'false' END) = 'true'
+          THEN 1 ELSE 0 END AS is_non_customs
 FROM "FA_SORAT_HESAB_HEADER" s
 JOIN "FA_SORA_HESAB_DETAILS" d ON d."ID_SORA_HEADER" = s."ID_SORAT"
 LEFT JOIN "FA_REMAINING_INVOICE" rem ON rem."INVOICE_ID" = s."ID_SORAT"

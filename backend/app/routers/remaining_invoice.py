@@ -138,7 +138,7 @@ def issue_invoice(receipt_id: int, payload: RemainingIssue | RemainingBatchIssue
                 ("INVOICE_ID", "ORIGINAL_INVOICE_ID", "RECEIPT_ID", "REQUEST_ID", "SNAPSHOT_JSON", "PREVIEW_HASH")
                 VALUES (:iid, :original_id, :rid, :request_id, :snapshot, :preview_hash)''',
                 {"iid": invoice_id, "original_id": result["snapshot"]["original_invoice_id"], "rid": receipt_id,
-                 "request_id": str(payload.request_id), "snapshot": json.dumps(result["snapshot"], ensure_ascii=False),
+                 "request_id": str(payload.request_id), "snapshot": json.dumps({**result["snapshot"], "non_customs": non_customs}, ensure_ascii=False),
                  "preview_hash": result["preview_hash"]})
         conn.commit()
     return {"invoice_id": invoice_id}

@@ -26,6 +26,7 @@ export type IncomeSummary = {
   cancelled: { count: number; amount: number; invoices: CancelledInvoice[] }
 }
 export type IncomeLine = {
+  is_non_customs?: number
   invoice_id: number; invoice_number?: number; issued_at: string | null; tally_id: number | null; tally_number: string | null
   receipt_number: string | null; buyer_name: string | null; line_id: number
   description: string | null; quantity: number | null; weight: number | null

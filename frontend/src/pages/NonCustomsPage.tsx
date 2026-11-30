@@ -138,6 +138,11 @@ export function NonCustomsPage() {
           <Text size="sm">ابتدا تالی را انتخاب کنید، سپس ردیف‌های باقی‌مانده و مقدار هرکدام را وارد کنید.</Text>
           {candidates.isPending && <Text>در حال دریافت فهرست…</Text>}{candidates.isError && <Alert color="red">دریافت فهرست ناموفق بود.</Alert>}
           <Select searchable required label="انتخاب تالی" placeholder="شماره تالی یا نام صاحب کالا" value={selectedTally}
+            filter={({ options, search }) => {
+              const query = normalizeSearchDigits(search).trim().toLowerCase()
+              return options.filter(option => 'label' in option
+                && normalizeSearchDigits(option.label).toLowerCase().includes(query))
+            }}
             disabled={save.isPending} onChange={value => { setSelectedTally(value); setDrafts([emptyDraft(0)]); save.reset() }} data={tallyOptions} />
           {candidates.data && !tallyOptions.length && <Text size="sm">تالی دارای ردیف قابل ثبت یافت نشد.</Text>}
           {selectedTally && <>
