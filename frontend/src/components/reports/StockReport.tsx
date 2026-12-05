@@ -244,8 +244,8 @@ export function StockReport({ from, to, enabled, nonCustoms = false }: { from: s
             </div>
           </Group>
           <Group align="flex-end" wrap="wrap">
-            <TextInput label="HS Code" placeholder="بخشی از کد" value={hscode}
-              onChange={(e) => setHscode(e.currentTarget.value)} w={160} />
+            <TextInput label="HS Code / شرح کالا" placeholder="بخشی از کد یا شرح کالا" value={hscode}
+              onChange={(e) => setHscode(e.currentTarget.value)} w={220} />
             <Select label="صاحب کالا" placeholder="همه" clearable searchable value={ownerId} onChange={setOwnerId}
               data={data.facets.owners.map((o) => ({ value: String(o.id), label: o.name }))} w={220} />
             <Select label="انبار" placeholder="همه" clearable value={anbarId} onChange={setAnbarId}

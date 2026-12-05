@@ -645,6 +645,15 @@ FROM "fa_kala_strip" WHERE "code" IN ('202', '402') AND "IS_DELETED" = 'no'
 
 def _handling_rows(header_id: int, kind: str):
     rows = [row for row in fetch_all(STRIP_SQL, {"hid": header_id}) if row["service_kind"] == kind]
+    if kind in ('strip', 'stuffing'):
+        from app.core.db import get_connection
+        from app.services.grouped_handling import adjusted_handling
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                try:
+                    rows = adjusted_handling(cur, header_id, rows)
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc)) from exc
     weights = {row["number_hamel"]: Decimal(str(row["weight_kg"])) for row in fetch_all(CONTAINER_WEIGHTS_SQL, {"hid": header_id})}
     catalog = {str(row["code"]): row for row in fetch_all(CONTAINER_EXCESS_CATALOG_SQL)}
     if kind == "crane":

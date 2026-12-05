@@ -350,9 +350,11 @@ def snapshot_services(cur, current):
     settings = {row["setting_key"]: Decimal(str(row["value_number"]))
                 for row in db.rows(cur, INVOICE_SETTINGS_SQL)}
     try:
+        from app.services.grouped_handling import adjusted_handling
+        handling = adjusted_handling(cur, tid, db.rows(cur, STRIP_SQL, {'tid': tid}))
         return ri.service_charges(
             other=db.rows(cur, OTHER_SERVICE_SQL, {"tid": tid}),
-            strip=db.rows(cur, STRIP_SQL, {"tid": tid}),
+            strip=handling,
             night=db.rows(cur, NIGHT_STOP_SQL, {"tid": tid}),
             diamound=db.rows(cur, DIAMOUND_SQL, {"tid": tid}),
             vehicle=db.rows(cur, VEHICLE_ENTER_SQL, {"tid": tid}),
@@ -364,6 +366,8 @@ def snapshot_services(cur, current):
             carrier_count=(db.one(cur, TRANSPORTATION_SQL, {"tid": tid}) or {}).get("carrier_count"),
             strict=True)
     except ri.ServiceTariffError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
 

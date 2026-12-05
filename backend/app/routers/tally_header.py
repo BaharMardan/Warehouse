@@ -414,6 +414,14 @@ def set_weight_storage(row_id: int, item: WeightStorageInput,
     with get_connection() as conn:
         with conn.cursor() as cur:
             receipt_db.lock_tally(cur, row_id)
+            previous = receipt_db.one(cur, '''SELECT "GROUP_WEIGHT_STORAGE" AS enabled
+                FROM "FA_TALLY_RECEIPT_LAYOUT" WHERE "TALLY_ID"=:tid''', {'tid': row_id})
+            changed = bool(previous and previous.get('enabled') == 'yes') != item.group_weight_storage
+            if changed:
+                active = receipt_db.one(cur, '''SELECT COUNT(*) AS cnt FROM "FA_SORAT_HESAB_HEADER"
+                    WHERE "TALI_ID_HEADER"=:tid AND NVL("SORAT_IS_DELETED",'no')='no' ''', {'tid':row_id})
+                if active and active.get('cnt', 0):
+                    raise HTTPException(409, 'برای تغییر روش محاسبه، ابتدا صورتحساب‌های فعال این تالی را باطل کنید')
             cur.execute('''MERGE INTO "FA_TALLY_RECEIPT_LAYOUT" p
                 USING (SELECT :tid AS tid FROM DUAL) s ON (p."TALLY_ID" = s.tid)
                 WHEN MATCHED THEN UPDATE SET p."GROUP_WEIGHT_STORAGE" = :value,
@@ -421,6 +429,20 @@ def set_weight_storage(row_id: int, item: WeightStorageInput,
                 WHEN NOT MATCHED THEN INSERT ("TALLY_ID", "GROUP_WEIGHT_STORAGE", "MODIFY_BY")
                     VALUES (:tid, :value, :actor)''',
                 {'tid': row_id, 'value': 'yes' if item.group_weight_storage else 'no', 'actor': current_user['id']})
+            if changed:
+                from app.routers.receipt_workflow import get_pool, snapshot_services
+                if get_pool(cur, row_id):
+                    receipts = receipt_db.receipts(cur, row_id)
+                    current = next((r for r in receipts if r.get('line_count', 0) > 0), None)
+                    if not current:
+                        raise HTTPException(409, 'قبض مرتبط برای محاسبه مجدد هزینه‌ها یافت نشد')
+                    charges = snapshot_services(cur, {**current, 'tally_id': row_id})
+                    cur.execute('DELETE FROM "FA_RECEIPT_SERVICE_POOL" WHERE "TALLY_ID"=:tid', {'tid':row_id})
+                    cur.executemany('''INSERT INTO "FA_RECEIPT_SERVICE_POOL"
+                        ("TALLY_ID","LINE_NO","DESCRIPTION","TOTAL_PRICE") VALUES (:tid,:line_no,:description,:price)''',
+                        [{'tid':row_id,'line_no':0,'description':'snapshot','price':0}] +
+                        [{'tid':row_id,'line_no':i+1,'description':c.description,'price':c.price}
+                         for i,c in enumerate(charges) if c.price is not None])
         conn.commit()
     return {'group_weight_storage': item.group_weight_storage}
 

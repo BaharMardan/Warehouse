@@ -46,7 +46,7 @@ function WeightStorageToggle({ tallyId }: { tallyId: number | null }) {
     mutationFn: (group_weight_storage: boolean) => apiSend<Preference>(path, 'PUT', { group_weight_storage }),
     onSuccess: async (data) => {
       qc.setQueryData(key, data)
-      await Promise.all(['receipt-context', 'invoice-preview'].map((name) =>
+      await Promise.all(['receipt-context', 'invoice-preview', 'tally-junction'].map((name) =>
         qc.invalidateQueries({ queryKey: [name] })))
     },
   })
@@ -54,7 +54,7 @@ function WeightStorageToggle({ tallyId }: { tallyId: number | null }) {
     <Checkbox size="xs" checked={preference.data?.group_weight_storage ?? false}
       disabled={!canEdit || !preference.data || save.isPending}
       onChange={(event) => save.mutate(event.currentTarget.checked)}
-      label="محاسبه‌ی انبارداری بار وزنی با مجموع وزن اظهار برای ردیف‌ها با HS Code و ضریب محل مشترک."
+      label="محاسبه‌ی انبارداری، تخلیه و بارگیری بار وزنی با مجموع وزن اظهار ردیف‌های دارای HS Code مشترک (انبارداری با ضریب محل مشترک؛ تخلیه و بارگیری با نرخ و خدمت مشترک)."
       styles={{ label: { fontSize: 11, fontWeight: 400 } }} />
     {preference.error && <Text size="xs" c="red">{errorMessage(preference.error, 'دریافت تنظیم انبارداری ناموفق بود.')}</Text>}
     {save.error && <Text size="xs" c="red">{errorMessage(save.error, 'ذخیره تنظیم انبارداری ناموفق بود.')}</Text>}

@@ -66,7 +66,7 @@ def test_setting_defaults_off_and_saves_without_changing_receipt_layout(monkeypa
     for chosen in (True, False):
         result = api.set_weight_storage(10, api.WeightStorageInput(group_weight_storage=chosen), {'id': 9})
         assert result == {'group_weight_storage': chosen}
-        sql, params = cur.execute.call_args.args
+        sql, params = next(call.args for call in reversed(cur.execute.call_args_list) if 'MERGE INTO' in call.args[0])
         assert 'SEPARATE_ROWS' not in sql
         assert params == {'tid': 10, 'value': 'yes' if chosen else 'no', 'actor': 9}
     assert conn.__enter__.return_value.commit.call_count == 2

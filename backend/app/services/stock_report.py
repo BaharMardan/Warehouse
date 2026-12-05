@@ -57,6 +57,11 @@ def normalize_hscode(value) -> str:
     return "".join(str(value or "").split()).upper()
 
 
+def normalize_stock_search(value) -> str:
+    text = str(value or '').translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك', '01234567890123456789یک'))
+    return ''.join(text.replace('\u200c', '').split()).casefold()
+
+
 def tally_insured_value(is_bimeh, recorded) -> Optional[Decimal]:
     """The tally's insured value: zero when it is not insured, None when it is insured
     but no value was recorded on any of its goods rows."""
@@ -138,10 +143,11 @@ def build_rows(tallies, details, insured) -> list[dict]:
 
 def filter_rows(rows, *, hscode=None, owner_id=None, anbar_id=None, location=None,
                 unloaded_from=None, unloaded_to=None) -> list[dict]:
-    wanted_hs = normalize_hscode(hscode)
+    wanted_hs = normalize_stock_search(hscode)
     result = []
     for row in rows:
-        if wanted_hs and wanted_hs not in normalize_hscode(row["hscode"]):
+        if wanted_hs and not any(wanted_hs in normalize_stock_search(row.get(key))
+                                 for key in ('hscode', 'description')):
             continue
         if owner_id is not None and row["owner_id"] != owner_id:
             continue
