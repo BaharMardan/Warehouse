@@ -35,7 +35,10 @@
 
 .settings-rate-title { font-size: 1rem; font-weight: 800; color: var(--mantine-color-dark-8); }
 .settings-rate-description { margin-top: 5px; color: #64748b; line-height: 1.6; font-size: 0.88rem; }
-.settings-rate-input { min-width: 210px; }
+.settings-rate-row { flex-wrap: nowrap; }
+.settings-rate-copy { flex: 1; min-width: 0; }
+.settings-rate-row > :last-child { flex-shrink: 0; }
+.settings-rate-input { width: 210px; min-width: 210px; }
 .settings-rate-input input { height: 42px; font-weight: 750; font-size: 0.98rem; border-color: #c7d2fe; background: #f8f9ff; color: #312e81; }
 .settings-rate-input input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12); }
 
@@ -43,6 +46,8 @@
 .settings-save-button { min-width: 154px; height: 40px; font-weight: 750; background: linear-gradient(135deg, #4f46e5, #7c3aed); }
 
 @media (max-width: 600px) {
+  .settings-rate-row { flex-wrap: wrap; }
+  .settings-rate-copy { flex-basis: 100%; }
   .settings-rate-input { width: 100%; min-width: 0; }
   .settings-save-row { align-items: stretch; }
   .settings-save-button { width: 100%; }

@@ -63,8 +63,9 @@ PERMISSIONS: tuple[Permission, ...] = (
     Permission("non_customs.stock", "تب موجودی انبار غیر گمرکی", "non-customs", implies=("non_customs.view",)),
     Permission("non_customs.operations", "تب عملیات انبار غیر گمرکی (ثبت کالا و خروج)", "non-customs", implies=("non_customs.view",)),
 
-    Permission("reports.stock", "گزارش موجودی انبار", "reports"),
-    Permission("reports.income", "گزارش درآمد و صورتحساب‌ها", "reports"),
+    Permission("invoice.approve_print", "تأیید مجوز چاپ صورتحساب", "reports"),
+    Permission("reports.stock", "گزارش موجودی انبار", "reports", implies=("invoice.approve_print",)),
+    Permission("reports.income", "گزارش درآمد و صورتحساب‌ها", "reports", implies=("invoice.approve_print",)),
 
     Permission("settings.manage", "مدیریت تنظیمات سامانه", "settings"),
 )

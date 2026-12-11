@@ -20,6 +20,12 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 # durable settings are added here, seeded in the migration and rendered by the
 # front-end without letting callers create arbitrary keys.
 SETTINGS = {
+    "invoice_print_timeout_minutes": {
+        "title": "مهلت تأیید چاپ صورتحساب",
+        "value": Decimal("3"),
+        "unit": "دقیقه",
+        "description": "مهلت پاسخ بخش مالی از زمان درخواست چاپ؛ پس از پایان مهلت، مجوز خودکار صادر می‌شود. عدد صحیح از ۱ تا ۱۴۴۰ دقیقه. تغییر این مقدار فقط برای درخواست‌های جدید اعمال می‌شود.",
+    },
     "manual_tally_numbering": {
         "title": "شماره‌گذاری دستی تالی",
         "value": Decimal("0"),
@@ -90,6 +96,9 @@ def update_setting(
 
     if setting_key == "manual_tally_numbering" and payload.value_number not in (0, 1):
         raise HTTPException(422, 'حالت شماره‌گذاری باید صفر یا یک باشد')
+    if setting_key == 'invoice_print_timeout_minutes' and (
+            payload.value_number != payload.value_number.to_integral_value() or not 1 <= payload.value_number <= 1440):
+        raise HTTPException(422, 'مهلت تأیید چاپ باید عدد صحیح بین ۱ و ۱۴۴۰ دقیقه باشد')
     definition = SETTINGS[setting_key]
     with get_connection() as connection:
         with connection.cursor() as cursor:

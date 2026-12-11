@@ -1,5 +1,6 @@
 import { useCurrentUser } from '../auth/usePermissions'
 import { CompanyLogo } from '../components/CompanyLogo'
+import { InvoicePrintAccess } from '../components/InvoicePrintAccess'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
@@ -13,6 +14,11 @@ const shown = (value: string | number | null | undefined) =>
   value == null || value === '' ? '—' : value
 
 export function InvoicePrintPage() {
+  const { id } = useParams()
+  return <InvoicePrintAccess invoiceId={Number(id)} page><InvoicePrintContent /></InvoicePrintAccess>
+}
+
+function InvoicePrintContent() {
   const { id } = useParams()
   const invoiceId = Number(id)
   const userQuery = useCurrentUser()
@@ -55,8 +61,8 @@ export function InvoicePrintPage() {
   }, [])
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['invoice', invoiceId],
-    queryFn: () => apiGet<SavedInvoice>(`/invoice/${invoiceId}`),
+    queryKey: ['invoice-print', invoiceId],
+    queryFn: () => apiGet<SavedInvoice>(`/invoice/${invoiceId}/print-data`),
     enabled: Number.isInteger(invoiceId) && invoiceId > 0,
   })
 

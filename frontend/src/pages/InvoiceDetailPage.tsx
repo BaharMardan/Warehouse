@@ -5,7 +5,7 @@ import { useParams } from 'react-router-dom'
 import { Button, Center, Group, Loader, Paper, SimpleGrid, Table, Text, Title } from '@mantine/core'
 import { apiGet } from '../api/client'
 import { BackButton } from '../components/BackButton'
-import { IconPrint } from '../components/icons'
+import { InvoicePrintAccess } from '../components/InvoicePrintAccess'
 import { SavedInvoice, invoiceSections, jalali, money, quantity, signedMoney } from './invoiceTypes'
 
 const headStyles = { th: { backgroundColor: '#e03131', color: '#fff' } }
@@ -20,9 +20,7 @@ export function InvoiceDetailPage() {
   return <div dir="rtl">
     <Group justify="space-between" mb="md">
       <Title order={2}>صورتحساب <bdi dir="ltr">{data?.header.invoice_number ?? data?.header.id_sorat ?? id}</bdi></Title>
-      <Group><Button color="red" leftSection={<IconPrint size={18} />}
-        onClick={() => window.open(`/invoice/${invoiceId}/print`, '_blank', 'noopener,noreferrer')}
-        disabled={!data}>چاپ صورتحساب</Button><BackButton to="/invoice" /></Group>
+      <Group>{data && <InvoicePrintAccess invoiceId={invoiceId} />}<BackButton to="/invoice" /></Group>
     </Group>
     {isLoading && <Center py="xl"><Loader /></Center>}
     {isError && <Text c="red">صورتحساب یافت نشد یا بارگذاری آن ناموفق بود.</Text>}

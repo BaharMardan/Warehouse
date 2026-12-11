@@ -23,6 +23,7 @@ export const PERMISSION_CODES = [
   'non_customs.view',
   'non_customs.stock',
   'non_customs.operations',
+  'invoice.approve_print',
   'reports.stock',
   'reports.income',
   'settings.manage',

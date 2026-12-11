@@ -70,8 +70,8 @@ export function SettingsPage() {
           <Stack gap="md">
             {settingsQuery.data.map((setting) => (
               <Paper key={setting.key} className="settings-rate-card" radius="lg" p="lg">
-                <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
-                  <div>
+                <Group className="settings-rate-row" justify="space-between" align="flex-start" gap="md">
+                  <div className="settings-rate-copy">
                     <Text className="settings-rate-title">{setting.title}</Text>
                     <Text className="settings-rate-description">{setting.description}</Text>
                   </div>
@@ -81,8 +81,9 @@ export function SettingsPage() {
                     onChange={event => { const checked = event.currentTarget.checked; setValues(current => ({ ...current, [setting.key]: checked ? 1 : 0 })) }}
                   /> : <NumberInput
                     className="settings-rate-input"
-                    min={0}
-                    decimalScale={4}
+                    min={setting.key === 'invoice_print_timeout_minutes' ? 1 : 0}
+                    max={setting.key === 'invoice_print_timeout_minutes' ? 1440 : undefined}
+                    decimalScale={setting.key === 'invoice_print_timeout_minutes' ? 0 : 4}
                     thousandSeparator=","
                     suffix={` ${setting.unit}`}
                     value={values[setting.key] ?? ''}

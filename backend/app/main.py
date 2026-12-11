@@ -11,6 +11,7 @@
 
 # from app.routers.remaining_invoice import router as remaining_invoice_router
 from app.routers.non_customs import router as non_customs_router
+from app.routers.invoice_print import router as invoice_print_router
 from app.crud.registry import crud_routers
 
 # app = FastAPI(title="APEX Migration API")
@@ -96,6 +97,7 @@ app.include_router(settings_router)
 app.include_router(receipt_workflow_router)
 app.include_router(remaining_invoice_router)
 app.include_router(non_customs_router)
+app.include_router(invoice_print_router)
 app.include_router(prepayment_receipt_router)
 
 # app.include_router(items.router)

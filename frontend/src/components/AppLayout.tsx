@@ -292,6 +292,7 @@ import { useAuth } from '../auth/useAuth'
 import { useCurrentUser } from '../auth/usePermissions'
 import { PasswordChangeForm } from './PasswordChangeForm'
 import { KeeperQueueBell } from './KeeperQueueBell'
+import { InvoicePrintInbox } from './InvoicePrintInbox'
 import { HandoffSoundNotifications } from './HandoffSoundNotifications'
 import { resources } from '../resources'
 import { moduleForPath, accentVars, useVisibleModules } from '../modules'
@@ -442,6 +443,7 @@ export function AppLayout() {
             </Tooltip>
             <HandoffSoundNotifications />
             <KeeperQueueBell />
+            <InvoicePrintInbox />
             {currentUser && (
               <Menu position="bottom-end" shadow="md">
                 <Menu.Target>
