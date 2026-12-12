@@ -12,6 +12,9 @@ router = APIRouter(prefix="/ghabz", tags=["remaining-invoice"])
 SERVICE_CATALOG_SQL = """SELECT "id_kala_other_service" AS id, "title" AS title, "price" AS price
 FROM "fa_kala_other_service" WHERE "IS_DELETED" = 'no' ORDER BY "id_kala_other_service"
 """
+DEMAND_CATALOG_SQL = '''SELECT "id_kala_diamound" AS id, "code" AS code, "title" AS title,
+    "price_gher_edari" AS price_gher_edari, "price_holiday" AS price_holiday
+    FROM "fa_kala_diamound" WHERE "IS_DELETED"='no' ORDER BY "id_kala_diamound"'''
 ORIGINAL_SQL = '''SELECT h."ID_SORAT" AS id FROM "FA_SORAT_HESAB_HEADER" h
 WHERE h."ID_GHABZ_ANBAR" = :rid AND NVL(h."SORAT_IS_DELETED", 'no') = 'no'
 AND NOT EXISTS (SELECT 1 FROM "FA_REMAINING_INVOICE" r WHERE r."INVOICE_ID" = h."ID_SORAT")
@@ -62,6 +65,7 @@ def preview(cur, current, tally, payload):
         return calculator(payload=payload, **selection, cargo=tally.get("is_volumetric"),
             settings=settings, original_id=iid, original_number=invoice_label(cur, iid),
             service_catalog=db.rows(cur, SERVICE_CATALOG_SQL) if payload.other_services else [],
+            demand_catalog=db.rows(cur, DEMAND_CATALOG_SQL) if payload.demand_services else [],
             original_insurance=insurance, receipt_id=current["id"], tally_id=current["tally_id"])
     except (ValueError, ArithmeticError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -81,6 +85,7 @@ def options(receipt_id: int, non_customs: bool = False):
             iid = original(cur, receipt_id)
             return serializable({"original_invoice_id": iid, "original_invoice_number": invoice_label(cur, iid), "cargo": tally["is_volumetric"],
                 "other_services": db.rows(cur, SERVICE_CATALOG_SQL),
+                "demand_services": db.rows(cur, DEMAND_CATALOG_SQL) if non_customs else [],
                 "goods": warehouse_goods(cur, receipt_id, current["tally_id"]) if non_customs else db.rows(cur, GOODS_SQL, {"tid": current["tally_id"]}),
                 "original_insurance": db.one(cur, INSURANCE_SQL, {"iid": iid})["amount"]})
 

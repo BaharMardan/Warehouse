@@ -23,11 +23,14 @@ function normalizeNumberInput(event: FormEvent<HTMLInputElement>) {
 
 type Goods = { id: number; row_number: number; zarib_mahal: string | null; description: string | null; hscode: string | null; kala_code: string | null; number_hamel: string | null; remaining_amount?: string | number }
 type Service = { id: number; title: string; price: string | null }
-type Options = { other_services: Service[]; original_invoice_number?: number; original_invoice_id: number; cargo: string; goods: Goods[]; original_insurance: string }
+type Demand = { id: number; code: string | null; title: string; price_gher_edari: string | null; price_holiday: string | null }
+type Options = { other_services: Service[]; demand_services?: Demand[]; original_invoice_number?: number; original_invoice_id: number; cargo: string; goods: Goods[]; original_insurance: string }
 type CargoInput = { source_id: number; hscode: string; kala_code: string; amount: string }
 type CargoRow = { key: string; source: string | null; hscode: string; code: string; amount: string | number }
 const emptyRow = (): CargoRow => ({ key: requestId(), source: null, hscode: '', code: '', amount: '' })
-type Input = { days: number; insurance_percent: string; rows: CargoInput[]; other_services: { service_id: number; quantity: string }[] }
+type Input = { days: number; insurance_percent: string; rows: CargoInput[]; other_services: { service_id: number; quantity: string }[];
+  supplementary_services: { name: string | null; amount: string }[];
+  demand_services: { service_id: number; quantity: string; pricing_type: 'off_hours' | 'holiday' }[] }
 type Preview = { preview_hash: string; total: string; calc_note: string; rows: { kind: string; description: string; quantity: string | null; price: string; note: string }[] }
 
 function requestId() {
@@ -47,12 +50,16 @@ export function RemainingInvoiceModal({ receiptId, close, nonCustoms = false }: 
   const [percent, setPercent] = useState<string | number>(0)
   const [cargoRows, setCargoRows] = useState<CargoRow[]>(() => [emptyRow()])
   const updateRow = (key: string, change: Partial<CargoRow>) => setCargoRows(previous => previous.map(row => row.key === key ? { ...row, ...change } : row))
-  const [services, setServices] = useState<{ key: string; id: string | null; quantity: string | number }[]>([])
+  const [services, setServices] = useState<{ key: string; id: string | null; quantity: string | number; customName?: string; customAmount?: string | number }[]>([])
+  const [customEditor, setCustomEditor] = useState<{ key: string; name: string; amount: string | number } | null>(null)
+  const [demands, setDemands] = useState<{ key: string; id: string | null; quantity: string | number; pricing_type: 'off_hours' | 'holiday' }[]>([])
   const { data, isPending, isError } = useQuery({
     queryKey: ['remaining-options', receiptId, nonCustoms],
     queryFn: () => apiGet<Options>(`/ghabz/${receiptId}/remaining-invoice${nonCustoms ? "?non_customs=true" : ""}`),
   })
-  const input: Input = { days: Number(days), insurance_percent: String(percent), other_services: services.map(row => ({ service_id: Number(row.id), quantity: String(row.quantity) })),
+  const input: Input = { days: Number(days), insurance_percent: String(percent), other_services: services.filter(row => row.id !== '__supplementary__').map(row => ({ service_id: Number(row.id), quantity: String(row.quantity) })),
+    supplementary_services: services.filter(row => row.id === '__supplementary__').map(row => ({ name: row.customName?.trim() || null, amount: String(row.customAmount ?? '') })),
+    demand_services: nonCustoms ? demands.map(row => ({ service_id: Number(row.id), quantity: String(row.quantity), pricing_type: row.pricing_type })) : [],
     rows: cargoRows.map(row => ({ source_id: Number(row.source), hscode: row.hscode.trim(), kala_code: row.code.trim(), amount: String(row.amount) })) }
   const key = JSON.stringify(input)
   const volumetric = data?.cargo === 'volumetric' || data?.cargo === 'yes'
@@ -60,7 +67,10 @@ export function RemainingInvoiceModal({ receiptId, close, nonCustoms = false }: 
     && String(percent) !== '' && Number(percent) >= 0 && Number(percent) <= 100
     && cargoRows.every(row => !!row.source && !!row.hscode.trim() && !!row.code.trim()
       && Number.isFinite(Number(row.amount)) && Number(row.amount) > 0)
-    && services.every(row => !!row.id && Number(row.quantity) > 0 && Number.isFinite(Number(row.quantity)))
+    && services.every(row => row.id === '__supplementary__'
+      ? String(row.customAmount ?? '').trim() !== '' && Number.isInteger(Number(row.customAmount)) && Number(row.customAmount) >= 0
+      : !!row.id && Number(row.quantity) > 0 && Number.isFinite(Number(row.quantity)))
+    && (!nonCustoms || demands.every(row => !!row.id && Number(row.quantity) > 0 && Number.isFinite(Number(row.quantity))))
   const [debouncedKey] = useDebouncedValue(key, 450)
   const calculate = useQuery({
     queryKey: ['remaining-preview', receiptId, nonCustoms, debouncedKey],
@@ -84,7 +94,7 @@ export function RemainingInvoiceModal({ receiptId, close, nonCustoms = false }: 
     const row = data?.goods.find(item => String(item.id) === value)
     updateRow(key, { source: value, hscode: row?.hscode ?? '', code: String(row?.kala_code ?? ''), ...(nonCustoms ? { amount: row?.remaining_amount ?? '' } : {}) })
   }
-  return <Modal classNames={{ content: 'remaining-modal', header: 'remaining-modal-header', body: 'remaining-modal-body' }} opened onClose={() => { if (!issue.isPending) close() }} size={900} radius="lg" padding="lg" centered dir="rtl"
+  return <><Modal trapFocus={!customEditor} classNames={{ content: 'remaining-modal', header: 'remaining-modal-header', body: 'remaining-modal-body' }} opened onClose={() => { if (!issue.isPending && !customEditor) close() }} size={900} radius="lg" padding="lg" centered dir="rtl"
     title={<Text fw={800} size="lg">صدور صورتحساب باقی‌مانده</Text>} closeOnClickOutside={!issue.isPending}
     closeOnEscape={!issue.isPending} withCloseButton={!issue.isPending}>
     <Stack gap="md">
@@ -138,10 +148,18 @@ export function RemainingInvoiceModal({ receiptId, close, nonCustoms = false }: 
             {services.length === 0 && <Text size="sm" c="dimmed"></Text>}
             {services.map((row, index) => <Group key={row.key} align="flex-end" gap="sm" wrap="nowrap">
               <Select classNames={{ dropdown: 'remaining-services-dropdown', option: 'remaining-colored-option' }} label="خدمت" placeholder="انتخاب خدمت" searchable required radius="md" style={{ flex: 1, minWidth: 0 }} value={row.id}
-                disabled={issue.isPending} data={data.other_services.map(service => ({ value: String(service.id), label: service.title }))}
-                onChange={id => setServices(previous => previous.map(item => item.key === row.key ? { ...item, id } : item))} />
-              <NumberInput onChangeCapture={normalizeNumberInput} label="تعداد" required radius="md" min={0} decimalScale={4} value={row.quantity} disabled={issue.isPending} w={100}
-                onChange={quantity => setServices(previous => previous.map(item => item.key === row.key ? { ...item, quantity } : item))} />
+                disabled={issue.isPending} data={[...data.other_services.map(service => ({ value: String(service.id), label: service.title })),
+                  { value: '__supplementary__', label: row.customName?.trim() ? `خدمات تکمیلی (${row.customName.trim()})` : 'خدمات تکمیلی' }]}
+                onChange={id => {
+                  if (id === '__supplementary__') setCustomEditor({ key: row.key, name: row.customName ?? '', amount: row.customAmount ?? '' })
+                  else setServices(previous => previous.map(item => item.key === row.key ? { ...item, id } : item))
+                }} />
+              {row.id === '__supplementary__' ? <Stack gap={3}>
+                <Text size="xs">{money(row.customAmount ?? 0)} ریال</Text>
+                <Button size="xs" variant="light" color="violet" disabled={issue.isPending}
+                  onClick={() => setCustomEditor({ key: row.key, name: row.customName ?? '', amount: row.customAmount ?? '' })}>ویرایش مبلغ و نام</Button>
+              </Stack> : <NumberInput onChangeCapture={normalizeNumberInput} label="تعداد" required radius="md" min={0} decimalScale={4} value={row.quantity} disabled={issue.isPending} w={100}
+                onChange={quantity => setServices(previous => previous.map(item => item.key === row.key ? { ...item, quantity } : item))} />}
               <Tooltip label="حذف خدمت" withArrow>
                 <ActionIcon color="red" variant="light" radius="md" size={36} mb={1} style={{ flexShrink: 0 }} disabled={issue.isPending}
                   aria-label={`حذف خدمت ${index + 1}`} onClick={() => setServices(previous => previous.filter(item => item.key !== row.key))}>
@@ -152,6 +170,37 @@ export function RemainingInvoiceModal({ receiptId, close, nonCustoms = false }: 
           </Stack>
         </Paper>
       </>}
+      {data && nonCustoms && <Paper className="remaining-demand" withBorder radius="md" p="md">
+        <Stack gap="sm">
+          <Group justify="space-between">
+            <Group gap="xs"><Text fw={700} c="pink">دیماند</Text><Badge variant="light" color="pink">اختیاری</Badge></Group>
+            <Button size="xs" color="pink" variant="light" leftSection={<IconPlus size={16} />} disabled={issue.isPending || demands.length >= 100}
+              onClick={() => setDemands(previous => [...previous, { key: requestId(), id: null, quantity: 1, pricing_type: 'off_hours' }])}>افزودن دیماند</Button>
+          </Group>
+          {demands.map((row, index) => <Group key={row.key} align="end" wrap="wrap" gap="sm">
+            <Select label="انتخاب دیماند" placeholder="انتخاب کنید" searchable required value={row.id ? `${row.id}:${row.pricing_type}` : null}
+              disabled={issue.isPending} style={{ flex: 1, minWidth: 180 }}
+              classNames={{ dropdown: 'remaining-demand-dropdown', option: 'remaining-colored-option' }}
+              data={(data.demand_services ?? []).flatMap(item => (['off_hours', 'holiday'] as const).map(pricing => {
+                const rate = pricing === 'holiday' ? item.price_holiday : item.price_gher_edari
+                const validRate = rate != null && String(rate).trim() !== '' && Number.isFinite(Number(rate)) && Number(rate) >= 0
+                return { value: `${item.id}:${pricing}`, disabled: !validRate,
+                  label: `${item.code ?? ''} ${item.title} — ${pricing === 'holiday' ? 'در روزهای تعطیل' : 'در ساعات غیر اداری'}: ${validRate ? `${money(rate)} ریال` : 'تعرفه ثبت نشده'}` }
+              }))}
+              onChange={value => {
+                const [id, pricing] = (value ?? '').split(':')
+                if (pricing === 'off_hours' || pricing === 'holiday') setDemands(previous => previous.map(item => item.key === row.key ? { ...item, id, pricing_type: pricing } : item))
+              }} />
+            <NumberInput label="تعداد" required value={row.quantity} min={0} decimalScale={4} w={100}
+              onChangeCapture={normalizeNumberInput} disabled={issue.isPending}
+              onChange={quantity => setDemands(previous => previous.map(item => item.key === row.key ? { ...item, quantity } : item))} />
+            <Tooltip label="حذف دیماند" withArrow><ActionIcon color="red" variant="light" size={36} disabled={issue.isPending}
+              aria-label={`حذف دیماند ${index + 1}`} onClick={() => setDemands(previous => previous.filter(item => item.key !== row.key))}>
+              <IconTrash size={18} />
+            </ActionIcon></Tooltip>
+          </Group>)}
+        </Stack>
+      </Paper>}
       {calculate.isError && valid && key === debouncedKey && <Alert color="red" radius="md">
         {errorMessage(calculate.error, 'محاسبه انجام نشد')}
         <Button variant="subtle" size="xs" onClick={() => calculate.refetch()}>تلاش دوباره</Button>
@@ -179,4 +228,22 @@ export function RemainingInvoiceModal({ receiptId, close, nonCustoms = false }: 
       </Paper>
     </Stack>
   </Modal>
+  <Modal opened={customEditor !== null} onClose={() => setCustomEditor(null)} title="خدمات تکمیلی" centered dir="rtl" zIndex={400}>
+    {customEditor && <Stack>
+      <TextInput label="نام خدمت (اختیاری)" value={customEditor.name} maxLength={200}
+        onChange={event => setCustomEditor({ ...customEditor, name: event.currentTarget.value })} />
+      <NumberInput label="مبلغ (ریال)" required value={customEditor.amount} min={0} decimalScale={0}
+        thousandSeparator="," onChangeCapture={normalizeNumberInput}
+        onChange={amount => setCustomEditor({ ...customEditor, amount })} />
+      <Group justify="flex-end">
+        <Button variant="default" onClick={() => setCustomEditor(null)}>انصراف</Button>
+        <Button color="violet" disabled={String(customEditor.amount).trim() === '' || !Number.isInteger(Number(customEditor.amount)) || Number(customEditor.amount) < 0}
+          onClick={() => {
+            setServices(previous => previous.map(row => row.key === customEditor.key
+              ? { ...row, id: '__supplementary__', customName: customEditor.name.trim(), customAmount: customEditor.amount } : row))
+            setCustomEditor(null)
+          }}>ثبت خدمت</Button>
+      </Group>
+    </Stack>}
+  </Modal></>
 }

@@ -4,6 +4,7 @@ from decimal import Decimal
 import hashlib
 import json
 from uuid import UUID
+from typing import Literal
 from app.services.invoice_number import ManualInvoiceNumber
 from pydantic import BaseModel, Field, ConfigDict
 from app.services import storage_calc as sc, receipt_invoice as ri
@@ -15,9 +16,21 @@ class OtherServiceInput(BaseModel):
     quantity: Decimal = Field(gt=0, allow_inf_nan=False, max_digits=18, decimal_places=4)
 
 
+class DemandInput(OtherServiceInput):
+    pricing_type: Literal['off_hours','holiday'] = 'off_hours'
+
+
+class SupplementaryServiceInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: str | None = Field(default=None,max_length=200)
+    amount: Decimal = Field(ge=0,allow_inf_nan=False,max_digits=18,decimal_places=0)
+
+
 class RemainingInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     other_services: list[OtherServiceInput] = Field(default_factory=list, max_length=100)
+    demand_services: list[DemandInput] = Field(default_factory=list, max_length=100)
+    supplementary_services: list[SupplementaryServiceInput] = Field(default_factory=list,max_length=100)
     days: int = Field(gt=0, strict=True)
     source_id: int = Field(gt=0)
     hscode: str = Field(min_length=1, max_length=100)
@@ -40,6 +53,8 @@ class RemainingBatchInput(BaseModel):
     days: int = Field(gt=0, strict=True)
     insurance_percent: Decimal = Field(ge=0, le=100, allow_inf_nan=False, max_digits=7, decimal_places=4)
     other_services: list[OtherServiceInput] = Field(default_factory=list, max_length=100)
+    demand_services: list[DemandInput] = Field(default_factory=list, max_length=100)
+    supplementary_services: list[SupplementaryServiceInput] = Field(default_factory=list,max_length=100)
 
 
 class RemainingBatchIssue(RemainingBatchInput, ManualInvoiceNumber):
@@ -58,7 +73,7 @@ def serializable(value):
 
 def calculate(*, payload: RemainingInput, source: dict, tariff: dict, cargo: str,
               settings: dict, original_id: int, original_insurance,
-              receipt_id: int, tally_id: int, service_catalog=None, original_number=None):
+              receipt_id: int, tally_id: int, service_catalog=None, original_number=None, demand_catalog=None):
     if payload.source_id != int(source["id"]):
         raise ValueError("کالای انتخاب‌شده متعلق به این تالی نیست")
     if not payload.hscode.strip() or not payload.kala_code.strip():
@@ -105,10 +120,37 @@ def calculate(*, payload: RemainingInput, source: dict, tariff: dict, cargo: str
             quantity=selected.quantity))
         service_snapshot.append({"service_id": selected.service_id, "title": title,
             "unit_price": rate, "quantity": selected.quantity, "amount": amount})
+    demand_snapshot = []
+    demands = {int(item['id']):item for item in (demand_catalog or [])}
+    for selected in payload.demand_services:
+        item = demands.get(selected.service_id)
+        if item is None:
+            raise ValueError('دیماند انتخاب‌شده فعال نیست یا یافت نشد')
+        column = 'price_holiday' if selected.pricing_type == 'holiday' else 'price_gher_edari'
+        rate = ri.to_decimal(item.get(column))
+        if rate is None or not rate.is_finite() or rate < 0:
+            raise ValueError('تعرفه دیماند انتخاب‌شده نامعتبر است')
+        title = str(item.get('title') or '').strip()
+        if not title:
+            raise ValueError('عنوان دیماند ثبت نشده است')
+        label = 'تعطیل' if selected.pricing_type == 'holiday' else 'خارج ساعات اداری'
+        amount = sc.round_rial(rate * selected.quantity)
+        services.append(ri.InvoiceRow('service',f'{ri.SERVICE_LABELS["diamound"]} — {title} ({label})',
+            amount,f'{sc.fmt(rate)} × {sc.fmt(selected.quantity)} = {sc.fmt(amount)}',quantity=selected.quantity))
+        demand_snapshot.append({'service_id':selected.service_id,'title':title,'pricing_type':selected.pricing_type,
+            'unit_price':rate,'quantity':selected.quantity,'amount':amount})
+    supplementary_snapshot = []
+    for selected in payload.supplementary_services:
+        name=(selected.name or '').strip()
+        description=ri.SERVICE_LABELS['other_service'] + (f' ({name})' if name else '')
+        services.append(ri.InvoiceRow('service',description,selected.amount,
+            f'مبلغ واردشده: {sc.fmt(selected.amount)} ریال'))
+        supplementary_snapshot.append({'name':name or None,'amount':selected.amount})
     rows, totals = ri.build_invoice(system_rate=settings["system_service_rate"], storage=[storage],
         services=services, tax_rate=settings["tax_rate"], insurance=insurance)
     snapshot = serializable({"inputs": payload.model_dump(include=set(RemainingInput.model_fields)),
-        "other_services": service_snapshot, "source": source, "tariff": tariff, "cargo": cargo,
+        "other_services": service_snapshot, "demand_services": demand_snapshot,
+        "supplementary_services": supplementary_snapshot, "source": source, "tariff": tariff, "cargo": cargo,
         "billed_days": days, "day_basis": "manual",
         "settings": settings, "original_invoice_id": original_id, "original_invoice_number": original_number, "original_insurance": insurance_base,
         "receipt_id": receipt_id, "tally_id": tally_id})
@@ -124,14 +166,16 @@ def calculate_many(*, payload: RemainingBatchInput, sources: list[dict], tariffs
         raise ValueError("اطلاعات تعرفه یا کالا کامل نیست")
     results = [calculate(payload=RemainingInput(**row.model_dump(), days=payload.days,
                          insurance_percent=payload.insurance_percent,
-                         other_services=payload.other_services if index == 0 else []),
+                         other_services=payload.other_services if index == 0 else [],
+                         demand_services=payload.demand_services if index == 0 else [],
+                         supplementary_services=payload.supplementary_services if index == 0 else []),
                          source=source, tariff=tariff, **context)
                for index, (row, source, tariff) in enumerate(zip(payload.rows, sources, tariffs))]
     storage = [ri.InvoiceRow(**{**item, "price": Decimal(item["price"]),
                   "quantity": Decimal(item["quantity"]) if item["quantity"] is not None else None,
                   "weight": Decimal(item["weight"]) if item["weight"] is not None else None})
                for result in results for item in result["rows"] if item["kind"] == "storage"]
-    services = [ri.InvoiceRow(**{**item, "price": Decimal(item["price"]), "quantity": Decimal(item["quantity"])})
+    services = [ri.InvoiceRow(**{**item, "price": Decimal(item["price"]), "quantity": Decimal(item["quantity"]) if item["quantity"] is not None else None})
                 for item in results[0]["rows"] if item["kind"] == "service"]
     insurance_item = next(item for item in results[0]["rows"] if item["kind"] == "insurance")
     insurance = ri.InvoiceRow(**{**insurance_item, "price": Decimal(insurance_item["price"])})

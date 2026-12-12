@@ -599,7 +599,8 @@ OTHER_SERVICE_SQL = """
 SELECT j."id_tali_kala_other_service" AS id, j."tali_id" AS tali_id,
        j."kala_other_service_id" AS rate_id, j."code" AS code,
        j."NUMBER_SERVICE" AS number_service, j."DESCRIPTION" AS description,
-       k."code" AS rate_code, k."title" AS rate_title
+       k."code" AS rate_code, CASE WHEN j."CUSTOM_AMOUNT" IS NOT NULL THEN 'خدمات تکمیلی' ELSE k."title" END AS rate_title,
+       j."CUSTOM_NAME" AS custom_name, j."CUSTOM_AMOUNT" AS custom_amount
 FROM "fa_tali_kala_other_service" j
 LEFT JOIN "fa_kala_other_service" k ON k."id_kala_other_service" = j."kala_other_service_id"
 WHERE j."tali_id" = :hid AND j."IS_DELETED" = 'no'

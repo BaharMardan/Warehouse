@@ -365,7 +365,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Paper, Group, Text, Button, Table, Center, Loader, Modal, Stack, TextInput, Select, Title,
-  ActionIcon, Tooltip,
+  ActionIcon, Tooltip, NumberInput,
 } from '@mantine/core'
 import {
   Boxes,
@@ -430,6 +430,8 @@ type JunctionRow = {
   pricing_type?: string | null
   selected_price?: string | number | null
   calculated_amount?: string | number | null
+  custom_name?: string | null
+  custom_amount?: string | number | null
 }
 
 function normalizeDigits(s: string): string {
@@ -446,6 +448,9 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [rateId, setRateId] = useState<number | null>(null)
+  const [customName, setCustomName] = useState('')
+  const [customAmount, setCustomAmount] = useState<string | number>('')
+  const isSupplementary = config.key === 'other-service' && rateId === -1
   const [snapCode, setSnapCode] = useState<string | null>(null)
   const [description, setDescription] = useState('')
   const [extraVal, setExtraVal] = useState('')
@@ -472,6 +477,7 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
   )].map((value) => ({ value, label: value }))
 
   function resetForm() {
+    setCustomName(''); setCustomAmount('')
     setEditingId(null)
     setRateId(null); setSnapCode(null); setDescription(''); setExtraVal('')
     setCarrierNumber(null)
@@ -485,7 +491,9 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
 
   function openEdit(row: JunctionRow) {
     setEditingId(row.id)
-    setRateId(row.rate_id)
+    setRateId(row.custom_amount != null ? -1 : row.rate_id)
+    setCustomName(row.custom_name ?? '')
+    setCustomAmount(row.custom_amount ?? '')
     setSnapCode(row.code)
     setDescription(row.description ?? '')
     setExtraVal(row.number_service != null ? String(row.number_service) : '')
@@ -503,13 +511,17 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
       const automaticRate = selectVal === 'unloading' || selectVal === 'loading'
       const payload: Record<string, unknown> = {
         tali_id: tallyId,
-        [config.linkKey]: automaticRate ? null : rateId,
+        [config.linkKey]: automaticRate || isSupplementary ? null : rateId,
         code: automaticRate ? null : snapCode,
         description: description.trim() === '' ? null : description,
       }
+      if (config.key === 'other-service') {
+        payload.custom_name = isSupplementary ? customName.trim() || null : null
+        payload.custom_amount = isSupplementary ? String(customAmount) : null
+      }
       if (config.extraField) {
         payload[config.extraField.key] =
-          automaticRate || extraVal.trim() === '' ? null : Number(normalizeDigits(extraVal))
+          isSupplementary ? 1 : automaticRate || extraVal.trim() === '' ? null : Number(normalizeDigits(extraVal))
       }
       if (config.serviceKind) payload.service_kind = config.serviceKind
       if (config.carrierField) {
@@ -618,7 +630,9 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
                 {data.map((row) => (
                   <Table.Tr key={row.id}>
                     <Table.Td>{row.code ?? row.rate_code ?? '—'}</Table.Td>
-                    <Table.Td className="tally-detail-primary-cell">{row.rate_title ?? '—'}</Table.Td>
+                    <Table.Td className="tally-detail-primary-cell">{row.rate_title ?? '—'}
+                      {row.custom_amount != null && <Text size="sm">{row.custom_name ? `(${row.custom_name}) — ` : ''}{Number(row.custom_amount).toLocaleString('en-US')} ریال</Text>}
+                    </Table.Td>
                     {config.carrierField && <Table.Td><IranianPlate value={row.number_hamel} /></Table.Td>}
                     {config.extraField && <Table.Td>{row.number_service ?? '—'}</Table.Td>}
                     {config.selectField && (
@@ -706,6 +720,7 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
             valueKey={config.catalogValueKey}
             labelKey={config.catalogLabel}
             value={rateId}
+            additionalOptions={config.key === 'other-service' ? [{ value: -1, label: 'خدمات تکمیلی' }] : undefined}
             onChange={setRateId}
             onPick={(row) => setSnapCode(row?.code ?? null)}
             variantOptions={
@@ -720,7 +735,7 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
             variantValue={config.selectField?.inlineWithCatalog ? selectVal : undefined}
             onVariantChange={config.selectField?.inlineWithCatalog ? setSelectVal : undefined}
           />}
-          {config.extraField && selectVal !== 'unloading' && selectVal !== 'loading' && (
+          {config.extraField && !isSupplementary && selectVal !== 'unloading' && selectVal !== 'loading' && (
             <TextInput
               label={config.extraField.label}
               inputMode="numeric"
@@ -737,6 +752,11 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
               allowDeselect={false}
             />
           )}
+          {isSupplementary && <>
+            <TextInput label="نام خدمت (اختیاری)" value={customName} maxLength={200} onChange={event => setCustomName(event.currentTarget.value)} />
+            <NumberInput label="مبلغ (ریال)" required min={0} decimalScale={0} thousandSeparator="," value={customAmount}
+              onChange={setCustomAmount} />
+          </>}
           <TextInput
             label="توضیحات"
             value={description}
@@ -744,7 +764,7 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
           />
           <Group justify="flex-start" mt="sm">
             <Button className="tally-detail-save-button" onClick={() => saveMutation.mutate()}
-              loading={saveMutation.isPending} disabled={rateId == null || (config.carrierField != null && carrierNumber == null)}>
+              loading={saveMutation.isPending} disabled={rateId == null || (isSupplementary && (String(customAmount).trim() === '' || !Number.isInteger(Number(customAmount)) || Number(customAmount) < 0)) || (config.carrierField != null && carrierNumber == null)}>
               ذخیره
             </Button>
             <Button variant="default" onClick={() => setModalOpen(false)}>لغو</Button>

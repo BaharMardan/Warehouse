@@ -550,7 +550,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from fastapi import HTTPException
 
 from app.crud.factory import make_crud_router, Audit, CrudAccess, LOGGED_IN
@@ -801,6 +801,16 @@ class TaliKalaOtherServiceInput(BaseModel):
     code: str | None = None
     number_service: int | None = None
     description: str | None = None
+    custom_name: str | None = Field(default=None,max_length=200)
+    custom_amount: Decimal | None = Field(default=None,ge=0,allow_inf_nan=False,max_digits=18,decimal_places=0)
+
+    @model_validator(mode='after')
+    def validate_manual_service(self):
+        if self.custom_amount is not None and self.kala_other_service_id is not None:
+            raise ValueError('خدمات تکمیلی نباید به تعرفه ثابت متصل باشد')
+        if self.custom_name and self.custom_amount is None:
+            raise ValueError('مبلغ خدمات تکمیلی الزامی است')
+        return self
 
 # ----- fa_tali_kala_strip -----
 class TaliKalaStripInput(BaseModel):

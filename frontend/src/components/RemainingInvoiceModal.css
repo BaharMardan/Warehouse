@@ -23,6 +23,11 @@
   border-color: #dac9ff;
   border-inline-start: 4px solid #8b5cf6;
 }
+.remaining-modal .remaining-demand {
+  background: #fff1f6;
+  border-color: #f8bfd7;
+  border-inline-start: 4px solid #ec4899;
+}
 .remaining-modal .remaining-total {
   background: linear-gradient(115deg, #e2f8f0, #effcfa);
   border-color: #9fdfcc;
@@ -43,6 +48,11 @@
 [data-mantine-color-scheme='dark'] .remaining-modal .remaining-services {
   background: #2a223f; border-color: #624b91; border-inline-start-color: #a78bfa;
 }
+[data-mantine-color-scheme='dark'] .remaining-modal .remaining-demand {
+  background: #382334;
+  border-color: #854565;
+  border-inline-start-color: #f472b6;
+}
 [data-mantine-color-scheme='dark'] .remaining-modal .remaining-total {
   background: linear-gradient(115deg, #173d36, #203531);
   border-color: #327e6c; border-inline-start-color: #2dd4bf;
@@ -61,6 +71,12 @@
   border-color: #c4b5fd;
   color: #3b2265;
 }
+.remaining-demand-dropdown {
+  --remaining-option-hover: #fce0ec;
+  background: #fff1f6;
+  border-color: #f3a8c9;
+  color: #831843;
+}
 .remaining-colored-option[data-combobox-selected],
 .remaining-colored-option[data-combobox-active],
 .remaining-colored-option:hover {
@@ -77,4 +93,10 @@
   background: #2a223f;
   border-color: #624b91;
   color: #ede9fe;
+}
+[data-mantine-color-scheme='dark'] .remaining-demand-dropdown {
+  --remaining-option-hover: #59324c;
+  background: #382334;
+  border-color: #854565;
+  color: #fce7f3;
 }

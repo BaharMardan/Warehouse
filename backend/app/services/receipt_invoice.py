@@ -133,6 +133,11 @@ def service_charges(*, other, strip, night, diamound, vehicle, container_weights
 
     charges: list[ServiceCharge] = []
     for item in other:
+        if item.get('is_supplementary') == 1:
+            name=str(item.get('title') or '').strip()
+            description=SERVICE_LABELS['other_service'] + (f' ({name})' if name else '')
+            charges.append(ServiceCharge(description,None,to_decimal(item.get('price'))))
+            continue
         count = to_decimal(item.get("number_service"))
         if count is None:
             count = Decimal(1)

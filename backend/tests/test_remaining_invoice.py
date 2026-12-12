@@ -256,7 +256,7 @@ def test_missing_service_and_changed_tariff():
 
 
 def cargo_payload(**changes):
-    return payload(**changes).model_dump(exclude={"days", "insurance_percent", "other_services"})
+    return payload(**changes).model_dump(exclude={"days", "insurance_percent", "other_services", "demand_services", "supplementary_services"})
 
 
 def test_multiple_goods_use_independent_rates_and_single_system_charge():

@@ -29,6 +29,7 @@ type Props = {
   variantOptions?: VariantOption[]
   variantValue?: string | null
   onVariantChange?: (value: string | null) => void
+  additionalOptions?: { value: number; label: string }[]
 } & Omit<SelectProps, 'data' | 'value' | 'onChange'>
 
 function withParams(path: string, params?: Record<string, string | number>) {
@@ -66,6 +67,7 @@ export function RefSelect({
   variantOptions,
   variantValue,
   onVariantChange,
+  additionalOptions,
   ...selectProps
 }: Props) {
   const url = withParams(path, params)
@@ -108,7 +110,7 @@ export function RefSelect({
 
   return (
     <Select
-      data={options}
+      data={[...options, ...(additionalOptions ?? []).map(item => ({ value: String(item.value), label: item.label }))]}
       value={selectedValue}
       onChange={(val) => {
         const [rawId, pickedVariant] =

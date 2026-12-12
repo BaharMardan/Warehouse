@@ -269,7 +269,10 @@ def get_pool(cur, tid):
 # Read once, at the keeper's first final checklist, and frozen into
 # FA_RECEIPT_SERVICE_POOL. Priced by receipt_invoice.service_charges.
 OTHER_SERVICE_SQL = """
-SELECT c."title" AS title, c."price" AS price, j."NUMBER_SERVICE" AS number_service
+SELECT CASE WHEN j."CUSTOM_AMOUNT" IS NOT NULL THEN j."CUSTOM_NAME" ELSE c."title" END AS title,
+       CASE WHEN j."CUSTOM_AMOUNT" IS NOT NULL THEN TO_CHAR(j."CUSTOM_AMOUNT") ELSE c."price" END AS price,
+       j."NUMBER_SERVICE" AS number_service,
+       CASE WHEN j."CUSTOM_AMOUNT" IS NOT NULL THEN 1 ELSE 0 END AS is_supplementary
 FROM "fa_tali_kala_other_service" j
 LEFT JOIN "fa_kala_other_service" c ON c."id_kala_other_service" = j."kala_other_service_id"
 WHERE j."tali_id" = :tid AND j."IS_DELETED" = 'no'
