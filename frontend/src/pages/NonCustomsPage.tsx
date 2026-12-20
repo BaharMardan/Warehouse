@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Button, Checkbox, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { normalizeSearchDigits } from '../utils/normalizeSearchDigits'
+import { createRequestId } from '../utils/requestId'
 import { apiGet, apiSend, errorMessage } from '../api/client'
 import { usePermissions } from '../auth/usePermissions'
 import { BackButton } from '../components/BackButton'
@@ -123,7 +124,7 @@ export function NonCustomsPage() {
         {rows.map(r => <Table.Tr key={rowKey(r)}><Table.Td><Link to={`/tally/id/${r.tally_id}`}>{r.tally_number}</Link> / {r.receipt_number}</Table.Td><Table.Td>{r.owner_name}</Table.Td><Table.Td>{r.description} / {r.hscode}</Table.Td><Table.Td>{jalali(r.start_date)}</Table.Td><Table.Td>{fmt(r.weight)}</Table.Td><Table.Td>{fmt(r.quantity)}</Table.Td><Table.Td>{fmt(r.pallets)}</Table.Td><Table.Td><Group>
           {can('invoice.issue') && r.invoice_active === 1 && <Button size="xs" onClick={() => setBilling(r.receipt_id)}>صدور صورتحساب باقی‌مانده</Button>}
           {r.invoice_active !== 1 && <Text c="red">صورتحساب اصلی باطل شده؛ بررسی لازم است</Text>}
-          {can('non_customs.operations') && <Button size="xs" variant="light" onClick={() => { reset(); setRequest(crypto.randomUUID()); setExitRow(r) }}>ثبت خروج</Button>}
+          {can('non_customs.operations') && <Button size="xs" variant="light" onClick={() => { reset(); setRequest(createRequestId()); setExitRow(r) }}>ثبت خروج</Button>}
           {can('non_customs.operations') && <Button size="xs" color="red" variant="light" onClick={() => { remove.reset(); setDeleteRow(r) }}>حذف</Button>}
         </Group></Table.Td></Table.Tr>)}
         {!rows.length && <Table.Tr><Table.Td colSpan={8}>کالایی در این فهرست موجود نیست.</Table.Td></Table.Tr>}
