@@ -2,6 +2,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 
 from app.auth import permissions
+from app.core.config import settings
 from app.core.security import decode_access_token
 from app.services.base import fetch_all, fetch_one
 
@@ -43,6 +44,8 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
             "message": "برای ادامه، رمز موقت خود را تغییر دهید",
         })
     user["permissions"] = user_permissions(user)
+    if not settings.settings_enabled:
+        user["permissions"] = user["permissions"] - {"settings.manage"}
     return user
 
 
@@ -72,6 +75,8 @@ def require_permission(code: str):
     permission = permissions.get(code)
 
     def dependency(current_user: dict = Depends(get_current_user)) -> dict:
+        if permission.code == "settings.manage" and not settings.settings_enabled:
+            raise HTTPException(status_code=403, detail="بخش تنظیمات موقتاً برای همهٔ کاربران غیرفعال است")
         if permission.code not in current_user["permissions"]:
             raise HTTPException(
                 status_code=403,

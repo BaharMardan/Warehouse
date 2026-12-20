@@ -216,11 +216,17 @@ SELECT s."ID_SORAT" AS id_sorat, s."INVOICE_NUMBER" AS invoice_number, s."SORAT_
        s."ID_GHABZ_ANBAR" AS ghabz_id, s."IS_ACCEPTED" AS is_accepted,
        r."ORIGINAL_INVOICE_ID" AS original_invoice_id,
        original."INVOICE_NUMBER" AS original_invoice_number,
+       CASE WHEN pr."REJECTED_AT" IS NOT NULL THEN 'rejected'
+            WHEN pr."APPROVED_AT" IS NOT NULL THEN 'approved'
+            WHEN pr."DEADLINE_AT" <= CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) THEN 'auto_approved'
+            WHEN pr."INVOICE_ID" IS NOT NULL THEN 'pending'
+            ELSE 'not_requested' END AS print_status,
        (SELECT SUM(NVL(d."PRICE_DETAILS", 0) - NVL(d."TAKHFIF_DETAILS", 0))
           FROM "FA_SORA_HESAB_DETAILS" d
          WHERE d."ID_SORA_HEADER" = s."ID_SORAT"
            AND NVL(d."IS_DELETED", 'N') NOT IN ('Y', 'yes')) AS grand_total
 FROM "FA_SORAT_HESAB_HEADER" s
+LEFT JOIN "FA_INVOICE_PRINT_REQUEST" pr ON pr."INVOICE_ID" = s."ID_SORAT"
 LEFT JOIN "FA_REMAINING_INVOICE" r ON r."INVOICE_ID" = s."ID_SORAT"
 LEFT JOIN "FA_SORAT_HESAB_HEADER" original ON original."ID_SORAT" = r."ORIGINAL_INVOICE_ID"
 LEFT JOIN "FA_PRODUCT_OWNER" o ON o."ID_OWNER" = s."BUYER_COMPANY_ID"

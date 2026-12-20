@@ -512,9 +512,10 @@ function IranianPlate({ value }: { value: string | null | undefined }) {
   )
 }
 
-function GhabzSheet({ header, rows, page, pageCount, carriers, printUser }: {
+function GhabzSheet({ header, rows, allRows, page, pageCount, carriers, printUser }: {
   header: GhabzHeader
   rows: GhabzLine[]
+  allRows: GhabzLine[]
   page: number
   pageCount: number
   carriers: string[]
@@ -633,6 +634,15 @@ function GhabzSheet({ header, rows, page, pageCount, carriers, printUser }: {
                 </tr>
               ))}
             </tbody>
+            {isLastPage && allRows.length > 1 && <tfoot><tr>
+              <td colSpan={6}><strong>جمع کل</strong></td>
+              {(['number_kala', 'weighte_asnad', 'weighte_baskol'] as const).map(field => (
+                <td key={field} className="tally-print-ltr"><strong>
+                  {allRows.reduce((total, row) => total + Number(row[field] ?? 0), 0)
+                    .toLocaleString('en-US', { maximumFractionDigits: 10 })}
+                </strong></td>
+              ))}
+            </tr></tfoot>}
           </table>
         </div>
 
@@ -710,7 +720,7 @@ export function GhabzPrintPage() {
   return (
     <main className="tally-print-page ghabz-print-page">
       {pages.map((rows, page) => (
-        <GhabzSheet key={page} header={headerQuery.data} rows={rows} page={page}
+        <GhabzSheet key={page} header={headerQuery.data} rows={rows} allRows={pages.flat()} page={page}
           pageCount={pages.length} carriers={carriers} printUser={printUser} />
       ))}
     </main>

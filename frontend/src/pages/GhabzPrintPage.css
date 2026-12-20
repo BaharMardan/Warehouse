@@ -149,6 +149,10 @@
   font-size: 7.2pt;
 }
 .ghabz-print-page .tally-print-table { font-size: 7pt; }
+.ghabz-print-page .tally-print-table tfoot td {
+  border-top: 1px solid #155ab3;
+  background: #edf4fc;
+}
 .ghabz-print-page .tally-print-table th { font-size: 6.8pt; }
 .ghabz-print-page .tally-print-notes { font-size: 7pt; }
 .ghabz-print-page .tally-print-signatures > div { font-size: 8pt; }

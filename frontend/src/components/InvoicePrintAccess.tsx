@@ -44,7 +44,9 @@ export function InvoicePrintAccess({ invoiceId, page = false, children }: {
   </Alert>
   if (status.data.can_print) {
     if (page) return <>{children}</>
-    return <Button color="red" onClick={() => window.open(`/invoice/${invoiceId}/print`, '_blank', 'noopener,noreferrer')}>چاپ صورتحساب</Button>
+    return <Button color={status.data.status === 'auto_approved' ? 'orange.5' : 'red'}
+      title={status.data.status === 'auto_approved' ? 'تأیید خودکار پس از پایان مهلت' : 'تأیید توسط امور مالی'}
+      onClick={() => window.open(`/invoice/${invoiceId}/print`, '_blank', 'noopener,noreferrer')}>چاپ صورتحساب</Button>
   }
   return <Group gap="sm" align="center" dir="rtl" p={page ? 'xl' : 0}>
     {status.data.status === 'pending' ? <>

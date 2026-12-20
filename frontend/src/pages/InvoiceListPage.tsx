@@ -49,6 +49,7 @@ export function InvoiceListPage() {
           <Table.Th>شماره صورتحساب</Table.Th><Table.Th>تاریخ صدور</Table.Th>
           <Table.Th>شماره تالی</Table.Th><Table.Th>فروشنده</Table.Th>
           <Table.Th>خریدار</Table.Th><Table.Th>مبلغ کل (ریال)</Table.Th>
+          <Table.Th>چاپ صورتحساب</Table.Th>
           {can('workflow.return') && <Table.Th>عملیات</Table.Th>}
         </Table.Tr></Table.Thead>
         <Table.Tbody>{rows.map(row => <Table.Tr key={row.id_sorat} style={{ cursor: 'pointer' }}
@@ -58,6 +59,15 @@ export function InvoiceListPage() {
           <Table.Td><bdi dir="ltr">{row.tali_number ?? '—'}</bdi></Table.Td>
           <Table.Td>{row.seller_name || '—'}</Table.Td><Table.Td>{row.buyer_name || '—'}</Table.Td>
           <Table.Td><bdi dir="ltr">{money(row.grand_total)}</bdi></Table.Td>
+          <Table.Td>
+            {row.print_status === 'approved' || row.print_status === 'auto_approved'
+              ? <Group gap="xs" wrap="nowrap"><Button size="xs" color={row.print_status === 'auto_approved' ? 'orange.5' : 'red'}
+                  title={row.print_status === 'auto_approved' ? 'تأیید خودکار پس از پایان مهلت' : 'تأیید توسط امور مالی'}
+                  onClick={event => { event.stopPropagation(); window.open(`/invoice/${row.id_sorat}/print`, '_blank', 'noopener,noreferrer') }}>چاپ صورتحساب</Button>
+                  {row.print_status === 'auto_approved' && <Text size="xs" c="orange.7" style={{ whiteSpace: 'nowrap' }}>تایید خودکار</Text>}
+                </Group>
+              : <Text size="xs" c="dimmed">{row.print_status === 'rejected' ? 'رد شده' : row.print_status === 'pending' ? 'در انتظار تأیید' : 'بدون مجوز'}</Text>}
+          </Table.Td>
           {can('workflow.return') && <Table.Td>
             <Button color="red" variant="light" size="xs" disabled={cancel.isPending}
               onClick={event => { event.stopPropagation(); cancel.reset(); setSelected(row) }}>ابطال صورتحساب</Button>

@@ -30,7 +30,7 @@ export type RemainingSnapshot = {
   source: { description: string | null }; original_insurance: string
 }
 export type SavedInvoice = { remaining?: RemainingSnapshot | null; header: InvoiceHeader; details: InvoiceLine[]; grand_total: string }
-export type InvoiceListRow = Pick<InvoiceHeader, 'id_sorat' | 'invoice_number' | 'original_invoice_number' | 'created_at' | 'seller_name' | 'buyer_id' | 'buyer_name' | 'tali_id' | 'tali_number' | 'ghabz_id' | 'is_accepted'> & { grand_total: string | null; original_invoice_id?: number | null }
+export type InvoiceListRow = Pick<InvoiceHeader, 'id_sorat' | 'invoice_number' | 'original_invoice_number' | 'created_at' | 'seller_name' | 'buyer_id' | 'buyer_name' | 'tali_id' | 'tali_number' | 'ghabz_id' | 'is_accepted'> & { grand_total: string | null; original_invoice_id?: number | null; print_status?: 'approved' | 'auto_approved' | 'pending' | 'not_requested' | 'rejected' }
 
 export const money = (value: string | number | null | undefined) =>
   value == null ? '—' : Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 })
