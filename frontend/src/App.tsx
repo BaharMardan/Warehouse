@@ -91,6 +91,7 @@ import { CurrentUserGate, RequireAdmin, RequireAnyPermission, RequirePermission 
 import { UserManagementPage } from './pages/UserManagementPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { NonCustomsPage } from './pages/NonCustomsPage'
+import { ExportsPage, ExportFormPage } from './pages/ExportsPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { ReportsPrintPage } from './pages/ReportsPrintPage'
 
@@ -151,6 +152,9 @@ function AppRoutes() {
           <Route path="/invoice" element={<RequirePermission code="invoice.view"><InvoiceListPage /></RequirePermission>} />
           <Route path="/invoice/:id" element={<RequirePermission code="invoice.view"><InvoiceDetailPage /></RequirePermission>} />
           <Route path="/non-customs" element={<RequirePermission code="non_customs.view"><NonCustomsPage /></RequirePermission>} />
+          <Route path="/exports" element={<RequirePermission code="exports.view"><ExportsPage /></RequirePermission>} />
+          <Route path="/exports/new" element={<RequirePermission code="exports.edit"><ExportFormPage /></RequirePermission>} />
+          <Route path="/exports/:id" element={<RequirePermission code="exports.view"><ExportFormPage /></RequirePermission>} />
           <Route path="/reports" element={<RequireAnyPermission codes={['reports.stock', 'reports.income']}><ReportsPage /></RequireAnyPermission>} />
           <Route path="/users" element={<RequireAdmin><UserManagementPage /></RequireAdmin>} />
           <Route path="/settings" element={<RequirePermission code="settings.manage"><SettingsPage /></RequirePermission>} />

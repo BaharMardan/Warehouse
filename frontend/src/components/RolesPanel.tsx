@@ -13,7 +13,7 @@ const EMPTY_ROLE: RoleInput = { title: '', description: null, permissions: [] }
 
 export function RolesPanel() {
   const queryClient = useQueryClient()
-  const catalogQuery = useQuery({ queryKey: adminKeys.permissions, queryFn: adminApi.permissions, staleTime: Infinity })
+  const catalogQuery = useQuery({ queryKey: adminKeys.permissions, queryFn: adminApi.permissions, staleTime: 60_000, refetchOnMount: 'always' })
   const rolesQuery = useQuery({ queryKey: adminKeys.roles, queryFn: adminApi.roles })
 
   const [opened, setOpened] = useState(false)

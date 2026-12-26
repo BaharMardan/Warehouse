@@ -19,8 +19,8 @@ export function InvoiceDetailPage() {
   })
   return <div dir="rtl">
     <Group justify="space-between" mb="md">
-      <Title order={2}>صورتحساب <bdi dir="ltr">{data?.header.invoice_number ?? data?.header.id_sorat ?? id}</bdi></Title>
-      <Group>{data && <InvoicePrintAccess invoiceId={invoiceId} />}<BackButton to="/invoice" /></Group>
+      <Title order={2}>{data?.export ? 'صورتحساب صادرات' : 'صورتحساب'} <bdi dir="ltr">{data?.header.invoice_number ?? data?.header.id_sorat ?? id}</bdi></Title>
+      <Group>{data && <InvoicePrintAccess invoiceId={invoiceId} />}<BackButton to={data?.export ? '/exports' : '/invoice'} /></Group>
     </Group>
     {isLoading && <Center py="xl"><Loader /></Center>}
     {isError && <Text c="red">صورتحساب یافت نشد یا بارگذاری آن ناموفق بود.</Text>}
@@ -31,9 +31,14 @@ export function InvoiceDetailPage() {
           <Text size="sm">شناسه ملی: {data.header.seller_national_id || '—'}</Text></Paper>
         <Paper withBorder p="md"><Title order={4} c="red" mb="sm">مشخصات خریدار</Title>
           <Text>{data.header.buyer_name || '—'}</Text><Text size="sm">نشانی: {data.header.buyer_address || '—'}</Text>
-          <Text size="sm">شماره تالی: {data.header.tali_number || '—'} | تاریخ: {jalali(data.header.created_at)}</Text>
+          <Text size="sm">{!data.export && <>شماره تالی: {data.header.tali_number || '—'} | </>}تاریخ: {jalali(data.header.created_at)}</Text>
           {data.header.ghabz_number && <Text size="sm">شماره قبض انبار: <bdi dir="ltr">{data.header.ghabz_number}</bdi></Text>}
-          <InvoiceKotazhInput key={invoiceId} invoiceId={invoiceId} saved={data.header.buyer_kotath_code} /></Paper>
+          {data.export ? <>
+            <Text size="sm">شماره کوتاژ: {data.export.record.kotazh}</Text>
+            <Text size="sm">شماره پلاک: {data.export.record.plate} | نام راننده: {data.export.record.driver_name}</Text>
+            <Text size="sm">موبایل راننده: {data.export.record.driver_mobile} | تاریخ بار: {jalali(data.export.record.record_date)}</Text>
+            <Text size="sm">وزن اظهار: {quantity(data.export.record.declared_weight)} کیلوگرم | وزن باسکول: {quantity(data.export.record.scale_weight)} کیلوگرم</Text>
+          </> : <InvoiceKotazhInput key={invoiceId} invoiceId={invoiceId} saved={data.header.buyer_kotath_code} />}</Paper>
       </SimpleGrid>
       <RemainingInvoiceInfo info={data.remaining} receiptNumber={data.header.ghabz_number ?? data.header.buyer_ghabz_number} />
       {invoiceSections(data.details).modern ? <ModernDetails data={data} /> :

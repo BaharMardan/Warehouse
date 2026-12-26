@@ -1,3 +1,8 @@
+.invoice-print-page,
+.export-print-page {
+  font-family: Tahoma, Arial, sans-serif;
+}
+
 .invoice-print-page {
   --tally-blue: #e03131;
   --tally-blue-dark: #c92a2a;

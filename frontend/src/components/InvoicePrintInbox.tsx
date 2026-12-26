@@ -10,6 +10,7 @@ import { notifyWithSound } from './notificationSound'
 import { RejectInvoicePrintButton } from './RejectInvoicePrintButton'
 
 type Item = { invoice_id: number; invoice_number: number; tally_number: string | null;
+  export_id?: number | null;
   requester: string; amount: number; remaining_seconds: number }
 
 export function InvoicePrintInbox() {
@@ -60,7 +61,7 @@ export function InvoicePrintInbox() {
         {inbox.data?.count === 0 && <Text>درخواست در انتظار تأییدی وجود ندارد.</Text>}
         {inbox.data?.items.map(item => <Paper key={item.invoice_id} withBorder p="md">
           <Stack gap="xs">
-            <Text fw={700}>صورتحساب {item.invoice_number} — تالی {item.tally_number ?? '—'}</Text>
+            <Text fw={700}>صورتحساب {item.invoice_number} — {item.export_id ? `صادرات ${item.export_id}` : `تالی ${item.tally_number ?? '—'}`}</Text>
             <Text size="sm">درخواست‌کننده: {item.requester} — مبلغ قابل پرداخت: {money(item.amount)} ریال</Text>
             <Text size="sm">مهلت باقی‌مانده: {Math.ceil(item.remaining_seconds / 60)} دقیقه</Text>
             <Group>

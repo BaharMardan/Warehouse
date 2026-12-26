@@ -198,6 +198,10 @@ export interface AppModule {
 
 export const modules: AppModule[] = [
   {
+    key: 'exports', title: 'صادرات', description: 'ثبت بار صادراتی، صورتحساب و گزارش مستقل',
+    route: '/exports', icon: IconInvoice, color: 'green', permission: 'exports.view',
+  },
+  {
     key: 'non-customs', title: 'انبار غیر گمرکی',
     description: 'کالای تسویه‌شده باقی‌مانده، موجودی و صورتحساب مجدد',
     route: '/non-customs', icon: IconReceipt, color: 'navy',

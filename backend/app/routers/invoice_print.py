@@ -32,6 +32,7 @@ def inbox():
         with conn.cursor() as cur:
             rows=db.rows(cur,f'''SELECT r."INVOICE_ID" AS invoice_id, i."INVOICE_NUMBER" AS invoice_number,
                 t."TALI_NUMBER" AS tally_number,
+                ex."EXPORT_ID" AS export_id,
                 COALESCE(u."FULL_NAME",u."USERNAME") AS requester,
                 r."REQUESTED_AT" AS requested_at,r."DEADLINE_AT" AS deadline_at,
                 (SELECT NVL(SUM(NVL(d."PRICE_DETAILS",0)-NVL(d."TAKHFIF_DETAILS",0)),0)
@@ -42,6 +43,7 @@ def inbox():
                 FROM "FA_INVOICE_PRINT_REQUEST" r
                 JOIN "FA_SORAT_HESAB_HEADER" i ON i."ID_SORAT"=r."INVOICE_ID"
                 LEFT JOIN "FA_TALI_HEADER" t ON t."ID_TALI"=i."TALI_ID_HEADER"
+                LEFT JOIN "FA_EXPORT_INVOICE" ex ON ex."INVOICE_ID"=i."ID_SORAT"
                 LEFT JOIN "FA_USERS" u ON u."ID"=r."REQUESTED_BY"
                 WHERE NVL(i."SORAT_IS_DELETED",'no')='no' AND r."APPROVED_AT" IS NULL
                     AND r."REJECTED_AT" IS NULL

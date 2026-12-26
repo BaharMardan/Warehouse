@@ -9,6 +9,7 @@ import { IconPrint } from '../components/icons'
 import { InvoiceLine, SavedInvoice, invoiceSections, jalali, money, signedMoney } from './invoiceTypes'
 import './TallyPrintPage.css'
 import './InvoicePrintPage.css'
+import { ExportInvoicePrint } from './ExportInvoicePrint'
 
 const shown = (value: string | number | null | undefined) =>
   value == null || value === '' ? '—' : value
@@ -71,6 +72,7 @@ function InvoicePrintContent() {
 
   const h = data.header
   const printUser = userQuery.data?.full_name || userQuery.data?.username
+  if (data.export) return <ExportInvoicePrint data={data} user={printUser || ''} />
 
   return (
     <main className="tally-print-page invoice-print-page" dir="rtl">

@@ -1,0 +1,25 @@
+.exports-plate-field {
+  min-width: 0;
+  width: 100%;
+}
+
+.exports-report-plate { max-width: 430px; }
+
+.exports-plate-field .mantine-Group-root {
+  justify-content: flex-end;
+  max-width: 100%;
+}
+
+.exports-plate-field .mantine-TextInput-root,
+.exports-plate-field .mantine-Select-root {
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.exports-plate-field .mantine-InputWrapper-root > .mantine-Group-root[dir="ltr"] {
+  margin-top: 0;
+}
+
+@media (max-width: 36em) {
+  .exports-plate-field .mantine-Group-root { gap: 4px; }
+}

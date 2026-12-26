@@ -216,6 +216,7 @@ SELECT s."ID_SORAT" AS id_sorat, s."INVOICE_NUMBER" AS invoice_number, s."SORAT_
        s."ID_GHABZ_ANBAR" AS ghabz_id, s."IS_ACCEPTED" AS is_accepted,
        r."ORIGINAL_INVOICE_ID" AS original_invoice_id,
        original."INVOICE_NUMBER" AS original_invoice_number,
+       exlist."EXPORT_ID" AS export_id,
        CASE WHEN pr."REJECTED_AT" IS NOT NULL THEN 'rejected'
             WHEN pr."APPROVED_AT" IS NOT NULL THEN 'approved'
             WHEN pr."DEADLINE_AT" <= CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) THEN 'auto_approved'
@@ -227,6 +228,7 @@ SELECT s."ID_SORAT" AS id_sorat, s."INVOICE_NUMBER" AS invoice_number, s."SORAT_
            AND NVL(d."IS_DELETED", 'N') NOT IN ('Y', 'yes')) AS grand_total
 FROM "FA_SORAT_HESAB_HEADER" s
 LEFT JOIN "FA_INVOICE_PRINT_REQUEST" pr ON pr."INVOICE_ID" = s."ID_SORAT"
+LEFT JOIN "FA_EXPORT_INVOICE" exlist ON exlist."INVOICE_ID" = s."ID_SORAT"
 LEFT JOIN "FA_REMAINING_INVOICE" r ON r."INVOICE_ID" = s."ID_SORAT"
 LEFT JOIN "FA_SORAT_HESAB_HEADER" original ON original."ID_SORAT" = r."ORIGINAL_INVOICE_ID"
 LEFT JOIN "FA_PRODUCT_OWNER" o ON o."ID_OWNER" = s."BUYER_COMPANY_ID"
@@ -263,12 +265,14 @@ SELECT s."ID_SORAT" AS id_sorat, s."INVOICE_NUMBER" AS invoice_number, s."SORAT_
        original."INVOICE_NUMBER" AS original_invoice_number,
        s."CALC_NOTE" AS calc_note, g."GHABZ_NUMBER" AS ghabz_number,
        r."SNAPSHOT_JSON" AS remaining_snapshot
+       , ex."SNAPSHOT_JSON" AS export_snapshot
 FROM "FA_SORAT_HESAB_HEADER" s
 LEFT JOIN "FA_REMAINING_INVOICE" r ON r."INVOICE_ID" = s."ID_SORAT"
 LEFT JOIN "FA_SORAT_HESAB_HEADER" original ON original."ID_SORAT" = r."ORIGINAL_INVOICE_ID"
 LEFT JOIN "FA_PRODUCT_OWNER" o ON o."ID_OWNER" = s."BUYER_COMPANY_ID"
 LEFT JOIN "FA_TALI_HEADER" t ON t."ID_TALI" = s."TALI_ID_HEADER"
 LEFT JOIN "fa_ghabz_anbar_header" g ON g."ID_ghabz" = s."ID_GHABZ_ANBAR"
+LEFT JOIN "FA_EXPORT_INVOICE" ex ON ex."INVOICE_ID" = s."ID_SORAT"
 WHERE s."ID_SORAT" = :invoice_id AND NVL(s."SORAT_IS_DELETED", 'no') = 'no'
 """
 
@@ -316,9 +320,13 @@ def get_invoice(invoice_id: int):
         """, {"tid": header["tali_id"]})
     details = merge_handling(details, selections)
     remaining = json.loads(header.pop('remaining_snapshot', None) or 'null')
+    export_snapshot = header.pop('export_snapshot', None)
+    export = export_snapshot if isinstance(export_snapshot, dict) else json.loads(export_snapshot or 'null')
+    if export:
+        header.update({k: v for k, v in export['owner'].items() if k != 'owner_id'})
     if remaining:
         remaining['original_invoice_number'] = header.get('original_invoice_number') or remaining['original_invoice_id']
-    return {'remaining': remaining, 'header': _serialize_saved({**header, **SELLER}),
+    return {'remaining': remaining, 'export': export, 'header': _serialize_saved({**header, **SELLER}),
             'details': [_serialize_saved(row) for row in details],
             'grand_total': str(total)}
 

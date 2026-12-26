@@ -29,8 +29,15 @@ export type RemainingSnapshot = {
   rows?: { inputs: Omit<RemainingSnapshot["inputs"], "days" | "insurance_percent"> & { days?: number; insurance_percent?: string }; source: RemainingSnapshot["source"] }[]
   source: { description: string | null }; original_insurance: string
 }
-export type SavedInvoice = { remaining?: RemainingSnapshot | null; header: InvoiceHeader; details: InvoiceLine[]; grand_total: string }
-export type InvoiceListRow = Pick<InvoiceHeader, 'id_sorat' | 'invoice_number' | 'original_invoice_number' | 'created_at' | 'seller_name' | 'buyer_id' | 'buyer_name' | 'tali_id' | 'tali_number' | 'ghabz_id' | 'is_accepted'> & { grand_total: string | null; original_invoice_id?: number | null; print_status?: 'approved' | 'auto_approved' | 'pending' | 'not_requested' | 'rejected' }
+export type ExportSnapshot = {
+  record: { id: number; owner_id: number; plate: string; driver_name: string; driver_mobile: string;
+    kotazh: string; declared_weight: string; scale_weight: string; record_date: string }
+  owner: { buyer_name: string; buyer_address: string | null; buyer_phone: string | null;
+    buyer_national_id: string | null; buyer_economic_code: string | null }
+  settings: { export_operation_rate: string; system_service_rate: string; tax_rate: string }
+}
+export type SavedInvoice = { export?: ExportSnapshot | null; remaining?: RemainingSnapshot | null; header: InvoiceHeader; details: InvoiceLine[]; grand_total: string }
+export type InvoiceListRow = Pick<InvoiceHeader, 'id_sorat' | 'invoice_number' | 'original_invoice_number' | 'created_at' | 'seller_name' | 'buyer_id' | 'buyer_name' | 'tali_id' | 'tali_number' | 'ghabz_id' | 'is_accepted'> & { grand_total: string | null; original_invoice_id?: number | null; export_id?: number | null; print_status?: 'approved' | 'auto_approved' | 'pending' | 'not_requested' | 'rejected' }
 
 export const money = (value: string | number | null | undefined) =>
   value == null ? '—' : Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 })

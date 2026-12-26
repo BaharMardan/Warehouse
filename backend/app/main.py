@@ -61,6 +61,7 @@ from app.routers.admin import router as admin_router
 from app.routers.tally_handoff import router as tally_handoff_router
 from app.routers.settings import router as settings_router
 from app.routers.prepayment_receipt import router as prepayment_receipt_router
+from app.routers.exports import router as exports_router
 from app.routers.receipt_workflow import router as receipt_workflow_router
 
 from app.routers.remaining_invoice import router as remaining_invoice_router
@@ -97,6 +98,7 @@ app.include_router(settings_router)
 app.include_router(receipt_workflow_router)
 app.include_router(remaining_invoice_router)
 app.include_router(non_customs_router)
+app.include_router(exports_router)
 app.include_router(invoice_print_router)
 app.include_router(prepayment_receipt_router)
 

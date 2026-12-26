@@ -20,6 +20,12 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 # durable settings are added here, seeded in the migration and rendered by the
 # front-end without letting callers create arbitrary keys.
 SETTINGS = {
+    "export_operation_rate": {
+        "title": "نرخ عملیات صادرات",
+        "value": Decimal("860000"),
+        "unit": "ریال / تن",
+        "description": "وزن اظهار صادرات بر ۱۰۰۰ تقسیم و به تن کامل به بالا گرد می‌شود؛ سپس در نرخ عملیات صادرات ضرب می‌شود.",
+    },
     "invoice_print_timeout_minutes": {
         "title": "مهلت تأیید چاپ صورتحساب",
         "value": Decimal("3"),
