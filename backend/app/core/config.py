@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     secret_key: str
     access_token_expire_minutes: int = 480
     # Temporary global lock; set SETTINGS_ENABLED=true and restart to reopen.
-    settings_enabled: bool = False
+    settings_enabled: bool = True
 
 
 settings = Settings()
