@@ -23,9 +23,9 @@ SELECT s."ID_SORAT" AS invoice_id, s."INVOICE_NUMBER" AS invoice_number, s."SORA
        s."TALI_ID_HEADER" AS tally_id, t."TALI_NUMBER" AS tally_number,
        g."GHABZ_NUMBER" AS receipt_number,
        COALESCE(t."ID_PRODUCT_OWNEAR", s."BUYER_COMPANY_ID") AS owner_id,
-       COALESCE(NULLIF(TRIM(ow."COMPANY_NAME"), ''),
+       COALESCE(JSON_VALUE(ex."SNAPSHOT_JSON", '$.owner.buyer_name'), NULLIF(TRIM(ow."COMPANY_NAME"), ''),
                 NULLIF(TRIM(ow."NAME" || ' ' || ow."FAMILY"), '')) AS owner_name,
-       COALESCE(NULLIF(TRIM(o."COMPANY_NAME"), ''),
+       COALESCE(JSON_VALUE(ex."SNAPSHOT_JSON", '$.owner.buyer_name'), NULLIF(TRIM(o."COMPANY_NAME"), ''),
                 NULLIF(TRIM(o."NAME" || ' ' || o."FAMILY"), '')) AS buyer_name,
        d."ID_SORA_DETAILS" AS line_id, d."ROW_KIND" AS row_kind,
        d."DESCRIPTION" AS description, d."NUMBER_KALA" AS quantity, d."WEIGHTE" AS weight,
@@ -40,6 +40,7 @@ SELECT s."ID_SORAT" AS invoice_id, s."INVOICE_NUMBER" AS invoice_number, s."SORA
 FROM "FA_SORAT_HESAB_HEADER" s
 JOIN "FA_SORA_HESAB_DETAILS" d ON d."ID_SORA_HEADER" = s."ID_SORAT"
 LEFT JOIN "FA_REMAINING_INVOICE" rem ON rem."INVOICE_ID" = s."ID_SORAT"
+LEFT JOIN "FA_EXPORT_INVOICE" ex ON ex."INVOICE_ID" = s."ID_SORAT"
 LEFT JOIN "FA_TALI_HEADER" t ON t."ID_TALI" = s."TALI_ID_HEADER"
 LEFT JOIN "fa_ghabz_anbar_header" g ON g."ID_ghabz" = s."ID_GHABZ_ANBAR"
 LEFT JOIN "FA_PRODUCT_OWNER" o ON o."ID_OWNER" = s."BUYER_COMPANY_ID"

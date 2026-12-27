@@ -4,7 +4,18 @@ from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
-from app.services.exports import ExportInput, calculate
+from app.services.exports import ExportInput, ExportIssue, calculate
+from uuid import uuid4
+
+
+def test_export_invoice_number_must_be_entered_manually():
+    data = {'request_id':str(uuid4()), 'preview_hash':'a' * 64}
+    with pytest.raises(ValidationError):
+        ExportIssue(**data)
+    for value in [None, '', ' ', 0]:
+        with pytest.raises(ValidationError):
+            ExportIssue(**data, invoice_number=value)
+    assert ExportIssue(**data, invoice_number='۴۶').invoice_number == 46
 from app.auth.permissions import effective_permissions
 
 
@@ -23,7 +34,7 @@ def test_export_permissions_separate_editing_issuing_and_finance():
 
 
 def input_data(**changes):
-    return dict(owner_id=1, plate='۱۲-الف-۳۴۵-۶۷', driver_name='راننده', driver_mobile='۰۹۱۲۳۴۵۶۷۸۹',
+    return dict(owner_name='صاحب کالای دستی', plate='۱۲-الف-۳۴۵-۶۷', driver_name='راننده', driver_mobile='۰۹۱۲۳۴۵۶۷۸۹',
                 kotazh='۱۲۳۴', declared_weight='۲۳٫۵', scale_weight='۰', record_date='2026-12-26', **changes)
 
 
@@ -36,9 +47,9 @@ def test_persian_decimal_weights_and_zero_scale_weight():
     assert row.plate == '12-الف-345-67'
 
 
-@pytest.mark.parametrize('field,value', [('declared_weight', 0), ('declared_weight', -1),
+@pytest.mark.parametrize('field,value', [('declared_weight', -1),
     ('scale_weight', -1), ('scale_weight', 'NaN'), ('declared_weight', 'Infinity'),
-    ('driver_name', '  '), ('owner_id', 0), ('record_date', '2026-02-31')])
+    ('record_date', '2026-02-31')])
 def test_invalid_registration_is_rejected(field, value):
     data = input_data()
     data[field] = value
@@ -78,6 +89,15 @@ def test_zero_export_rate_is_supported_without_removing_tax_row():
                        dict(export_operation_rate=0, system_service_rate=0, tax_rate=0))
     assert result['total'] == '0'
     assert [r['kind'] for r in result['rows']] == ['system', 'service', 'tax']
+
+
+def test_empty_export_header_is_valid_and_bills_zero_operations():
+    row = ExportInput()
+    assert all(value is None for value in row.model_dump().values())
+    assert ExportInput(declared_weight='', driver_name=' ').driver_name is None
+    result = calculate(row.model_dump(), {}, dict(export_operation_rate=860000, system_service_rate=100, tax_rate=10))
+    assert result['rows'][1]['price'] == '0'
+    assert result['total'] == '110'
 
 
 @pytest.mark.parametrize('value', ['NaN', 'Infinity', '-1'])

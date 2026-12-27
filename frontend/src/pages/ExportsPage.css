@@ -5,6 +5,9 @@
 
 .exports-report-plate { max-width: 430px; }
 
+.exports-owner-box { background: light-dark(#f8fbf9, #202a24); border-color: light-dark(#d8e7dd, #3b5143); }
+.exports-cargo-box { background: light-dark(#fcfcfd, #24262b); border-color: light-dark(#e2e5ea, #42464e); }
+
 .exports-plate-field .mantine-Group-root {
   justify-content: flex-end;
   max-width: 100%;

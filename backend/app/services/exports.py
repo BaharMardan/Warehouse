@@ -15,24 +15,34 @@ def digits(value):
 
 class ExportInput(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
-    owner_id: int = Field(gt=0)
-    plate: str = Field(min_length=1, max_length=80)
-    driver_name: str = Field(min_length=1, max_length=200)
-    driver_mobile: str = Field(min_length=1, max_length=30)
-    kotazh: str = Field(min_length=1, max_length=100)
-    declared_weight: Decimal = Field(gt=0, max_digits=18, decimal_places=4, allow_inf_nan=False)
-    scale_weight: Decimal = Field(ge=0, max_digits=18, decimal_places=4, allow_inf_nan=False)
-    record_date: date
+    owner_name: str | None = Field(default=None, max_length=250)
+    owner_national_id: str | None = Field(default=None, max_length=100)
+    owner_economic_code: str | None = Field(default=None, max_length=100)
+    owner_phone: str | None = Field(default=None, max_length=100)
+    owner_address: str | None = Field(default=None, max_length=550)
+    vehicle_type: str | None = Field(default=None, max_length=100)
+    plate: str | None = Field(default=None, max_length=80)
+    driver_name: str | None = Field(default=None, max_length=200)
+    driver_mobile: str | None = Field(default=None, max_length=30)
+    kotazh: str | None = Field(default=None, max_length=100)
+    declared_weight: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4, allow_inf_nan=False)
+    scale_weight: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4, allow_inf_nan=False)
+    record_date: date | None = None
+
+    @field_validator('*', mode='before')
+    @classmethod
+    def optional_empty(cls, value):
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator('plate', 'driver_mobile', 'kotazh', mode='before')
     @classmethod
     def normalize_text(cls, value):
-        return digits(value).strip()
+        return digits(value).strip() if value is not None else None
 
     @field_validator('declared_weight', 'scale_weight', mode='before')
     @classmethod
     def normalize_weight(cls, value):
-        return digits(value).replace('٫', '.').replace('٬', '').replace(',', '')
+        return digits(value).replace('٫', '.').replace('٬', '').replace(',', '') if value not in (None, '') else None
 
 
 class ExportCreate(ExportInput):
@@ -41,6 +51,7 @@ class ExportCreate(ExportInput):
 
 class ExportIssue(ManualInvoiceNumber):
     model_config = ConfigDict(extra='forbid')
+    invoice_number: int = Field(gt=0, le=999999999999999, strict=True)
     request_id: UUID
     preview_hash: str = Field(pattern=r'^[a-f0-9]{64}$')
 
@@ -62,7 +73,7 @@ def calculate(record, owner, settings):
     values = {key: Decimal(str(settings[key])) for key in required}
     if any(not value.is_finite() or value < 0 for value in values.values()):
         raise ValueError('نرخ‌های صادرات نامعتبر است')
-    weight = Decimal(str(record['declared_weight']))
+    weight = Decimal(str(record.get('declared_weight') or 0))
     rial = lambda value: value.quantize(Decimal('1'), rounding=ROUND_HALF_UP)
     tons = weight / Decimal('1000')
     billed_tons = tons.to_integral_value(rounding=ROUND_CEILING)

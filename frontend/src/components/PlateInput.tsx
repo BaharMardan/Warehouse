@@ -481,7 +481,7 @@ export function PlateInput({ value, onChange, label, comboboxProps }: Props) {
             value={parts.foreign}
             onChange={(e) => {
               // Restrict to letters, numbers, spaces, and hyphens
-              const val = e.currentTarget.value.replace(/[^a-zA-Z0-9\s\-]/g, '');
+              const val = e.currentTarget.value.replace(/[^a-zA-Z0-9\u0600-\u06FF\s\-\/]/g, '');
               update({ ...parts, foreign: val });
             }}
           />

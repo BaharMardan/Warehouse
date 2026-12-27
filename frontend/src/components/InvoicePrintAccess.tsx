@@ -11,8 +11,8 @@ type PrintStatus = {
   can_print: boolean; remaining_seconds: number | null
 }
 
-export function InvoicePrintAccess({ invoiceId, page = false, children }: {
-  invoiceId: number; page?: boolean; children?: ReactNode
+export function InvoicePrintAccess({ invoiceId, page = false, children, exitPermit = false }: {
+  invoiceId: number; page?: boolean; children?: ReactNode; exitPermit?: boolean
 }) {
   const qc = useQueryClient()
   const { can } = usePermissions()
@@ -44,9 +44,10 @@ export function InvoicePrintAccess({ invoiceId, page = false, children }: {
   </Alert>
   if (status.data.can_print) {
     if (page) return <>{children}</>
-    return <Button color={status.data.status === 'auto_approved' ? 'orange.5' : 'red'}
+    return <Group gap="sm"><Button color={status.data.status === 'auto_approved' ? 'orange.5' : 'red'}
       title={status.data.status === 'auto_approved' ? 'تأیید خودکار پس از پایان مهلت' : 'تأیید توسط امور مالی'}
       onClick={() => window.open(`/invoice/${invoiceId}/print`, '_blank', 'noopener,noreferrer')}>چاپ صورتحساب</Button>
+      {exitPermit && <Button color="green" variant="light" onClick={() => window.open(`/invoice/${invoiceId}/exit-permit/print`, '_blank', 'noopener,noreferrer')}>چاپ مجوز خروج</Button>}</Group>
   }
   return <Group gap="sm" align="center" dir="rtl" p={page ? 'xl' : 0}>
     {status.data.status === 'pending' ? <>

@@ -9,7 +9,6 @@ import { IconPrint } from '../components/icons'
 import { InvoiceLine, SavedInvoice, invoiceSections, jalali, money, signedMoney } from './invoiceTypes'
 import './TallyPrintPage.css'
 import './InvoicePrintPage.css'
-import { ExportInvoicePrint } from './ExportInvoicePrint'
 
 const shown = (value: string | number | null | undefined) =>
   value == null || value === '' ? '—' : value
@@ -72,10 +71,9 @@ function InvoicePrintContent() {
 
   const h = data.header
   const printUser = userQuery.data?.full_name || userQuery.data?.username
-  if (data.export) return <ExportInvoicePrint data={data} user={printUser || ''} />
 
   return (
-    <main className="tally-print-page invoice-print-page" dir="rtl">
+    <main className={`tally-print-page invoice-print-page${data.export ? ' invoice-print-export' : ''}`} dir="rtl">
       <section ref={sheetRef} className="tally-print-sheet invoice-print-sheet">
         <header className="tally-print-heading invoice-print-heading">
           <div className="tally-print-preview-heading">
@@ -92,7 +90,7 @@ function InvoicePrintContent() {
             <div>
               <h1>
                 <span className="tally-print-screen-title">پیش‌نمایش</span>
-                <span className="tally-print-paper-title">{data.remaining ? 'صورتحساب باقی‌مانده' : 'صورتحساب'}</span>
+                <span className="tally-print-paper-title">{data.export ? 'صورتحساب صادرات' : data.remaining ? 'صورتحساب باقی‌مانده' : 'صورتحساب'}</span>
                 <bdi dir="ltr">{h.invoice_number ?? h.id_sorat}</bdi>
               </h1>
             </div>
@@ -102,7 +100,7 @@ function InvoicePrintContent() {
             <CompanyLogo />
             <div className="tally-print-brand-copy">
               <strong>{shown(h.seller_name)}</strong>
-              <small>صورتحساب خدمات انبار</small>
+              <small>{data.export ? 'صورتحساب خدمات صادرات' : 'صورتحساب خدمات انبار'}</small>
               <div className="tally-print-user">کاربر: <b>{shown(printUser)}</b></div>
               <div className="tally-print-user">
                 تاریخ: <b>{jalali(h.created_at)}</b>
@@ -130,11 +128,16 @@ function InvoicePrintContent() {
               <span>شناسه ملی: {shown(h.buyer_national_id)}</span>
               <span>کد اقتصادی: {shown(h.buyer_economic_code)}</span>
               <span>شماره تماس: {shown(h.buyer_phone)}</span>
-              <span>شماره کوتاژ: <bdi dir="ltr">{shown(h.buyer_kotath_code)}</bdi></span>
-              <span>
+              <span>شماره کوتاژ: <bdi dir="ltr">{shown(data.export?.record.kotazh ?? h.buyer_kotath_code)}</bdi></span>
+              {data.export ? <>
+                <span>شماره پلاک: <bdi dir="ltr">{shown(data.export.record.plate?.split('|').filter(Boolean).join(' / '))}</bdi></span>
+                <span>نام راننده: {shown(data.export.record.driver_name)}</span>
+                <span>موبایل راننده: <bdi dir="ltr">{shown(data.export.record.driver_mobile)}</bdi></span>
+                <span>تاریخ بار: {jalali(data.export.record.record_date)}</span>
+              </> : <span>
                 شماره قبض: <bdi dir="ltr">{shown(h.ghabz_number ?? h.buyer_ghabz_number ?? h.ghabz_id)}</bdi>
-              </span>
-              <span>نشانی: {shown(h.buyer_address)}</span>
+              </span>}
+              <span className={data.export ? 'invoice-print-wide' : undefined}>نشانی: {shown(h.buyer_address)}</span>
             </div>
           </section>
         </div>

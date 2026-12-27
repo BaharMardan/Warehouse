@@ -87,6 +87,7 @@ import { BaseDataPage } from './pages/BaseDataPage'
 import { InvoiceListPage } from './pages/InvoiceListPage'
 import { InvoiceDetailPage } from './pages/InvoiceDetailPage'
 import { InvoicePrintPage } from './pages/InvoicePrintPage'
+import { ExportExitPermitPage } from './pages/ExportExitPermitPage'
 import { CurrentUserGate, RequireAdmin, RequireAnyPermission, RequirePermission } from './auth/PermissionGate'
 import { UserManagementPage } from './pages/UserManagementPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -121,6 +122,7 @@ function AppRoutes() {
         <Route path="/abandoned/print" element={<RequirePermission code="abandoned.view"><AbandonedPrintPage /></RequirePermission>} />
         <Route path="/reports/print" element={<RequireAnyPermission codes={['reports.stock', 'reports.income', 'non_customs.stock']}><ReportsPrintPage /></RequireAnyPermission>} />
         <Route path="/invoice/:id/print" element={<RequirePermission code="invoice.view"><InvoicePrintPage /></RequirePermission>} />
+        <Route path="/invoice/:id/exit-permit/print" element={<RequirePermission code="invoice.view"><ExportExitPermitPage /></RequirePermission>} />
         <Route element={<AppLayout />}>
           {/* Landing page after login: the Odoo-style module launcher. */}
           <Route index element={<HomePage />} />

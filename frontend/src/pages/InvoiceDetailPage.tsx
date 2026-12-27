@@ -20,7 +20,7 @@ export function InvoiceDetailPage() {
   return <div dir="rtl">
     <Group justify="space-between" mb="md">
       <Title order={2}>{data?.export ? 'صورتحساب صادرات' : 'صورتحساب'} <bdi dir="ltr">{data?.header.invoice_number ?? data?.header.id_sorat ?? id}</bdi></Title>
-      <Group>{data && <InvoicePrintAccess invoiceId={invoiceId} />}<BackButton to={data?.export ? '/exports' : '/invoice'} /></Group>
+      <Group>{data && <InvoicePrintAccess invoiceId={invoiceId} exitPermit={!!data.export} />}<BackButton to={data?.export ? '/exports' : '/invoice'} /></Group>
     </Group>
     {isLoading && <Center py="xl"><Loader /></Center>}
     {isError && <Text c="red">صورتحساب یافت نشد یا بارگذاری آن ناموفق بود.</Text>}

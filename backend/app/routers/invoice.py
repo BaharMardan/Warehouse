@@ -210,7 +210,7 @@ router = APIRouter(prefix="/invoice", tags=["invoice"])
 INVOICE_LIST_SQL = """
 SELECT s."ID_SORAT" AS id_sorat, s."INVOICE_NUMBER" AS invoice_number, s."SORAT_CREATE_AT" AS created_at,
        s."COMPANY_NAME" AS seller_name, s."BUYER_COMPANY_ID" AS buyer_id,
-       COALESCE(NULLIF(TRIM(o."COMPANY_NAME"), ''),
+       COALESCE(JSON_VALUE(exlist."SNAPSHOT_JSON", '$.owner.buyer_name'), NULLIF(TRIM(o."COMPANY_NAME"), ''),
                 NULLIF(TRIM(o."NAME" || ' ' || o."FAMILY"), '')) AS buyer_name,
        s."TALI_ID_HEADER" AS tali_id, t."TALI_NUMBER" AS tali_number,
        s."ID_GHABZ_ANBAR" AS ghabz_id, s."IS_ACCEPTED" AS is_accepted,

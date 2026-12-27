@@ -10,22 +10,18 @@ from app.auth.deps import require_permission
 from app.core.db import get_connection
 from app.services import receipt_db as db
 from app.services.exports import ExportInput, ExportCreate, ExportIssue, calculate, json_values, digits
-from app.services.invoice_number import require_number, ensure_available, insert_numbered_header
+from app.services.invoice_number import ensure_available, insert_numbered_header
 from app.services.invoice_seller import SELLER
 
 router = APIRouter(prefix='/exports', tags=['exports'])
 FIELDS = '''e."ID" AS id, e."OWNER_ID" AS owner_id, e."PLATE" AS plate,
+    e."OWNER_NAME" AS owner_name, e."OWNER_NATIONAL_ID" AS owner_national_id,
+    e."OWNER_ECONOMIC_CODE" AS owner_economic_code, e."OWNER_PHONE" AS owner_phone,
+    e."OWNER_ADDRESS" AS owner_address, e."VEHICLE_TYPE" AS vehicle_type,
     e."DRIVER_NAME" AS driver_name, e."DRIVER_MOBILE" AS driver_mobile,
     e."KOTAZH" AS kotazh, e."DECLARED_WEIGHT" AS declared_weight,
     e."SCALE_WEIGHT" AS scale_weight, e."RECORD_DATE" AS record_date'''
-OWNER_SQL = '''SELECT "ID_OWNER" AS owner_id,
-    COALESCE(NULLIF(TRIM("COMPANY_NAME"),''),TRIM("NAME" || ' ' || "FAMILY")) AS buyer_name,
-    "ADDRESS" AS buyer_address, "PHONE" AS buyer_phone, "ECONOMIC_CODE" AS buyer_economic_code,
-    COALESCE("NATIONAL_ID","NATIONAL_CODE") AS buyer_national_id
-    FROM "FA_PRODUCT_OWNER" WHERE "ID_OWNER"=:id'''
 LIST_SQL = f'''SELECT {FIELDS},
-    COALESCE(JSON_VALUE(x."SNAPSHOT_JSON", '$.owner.buyer_name'),
-      NULLIF(TRIM(o."COMPANY_NAME"),''),TRIM(o."NAME" || ' ' || o."FAMILY")) AS owner_name,
     h."ID_SORAT" AS invoice_id, h."INVOICE_NUMBER" AS invoice_number,
     h."SORAT_CREATE_AT" AS invoice_date,
     CASE WHEN h."ID_SORAT" IS NULL THEN NULL ELSE
@@ -37,7 +33,6 @@ LIST_SQL = f'''SELECT {FIELDS},
       WHEN p."DEADLINE_AT"<=CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE) THEN 'auto_approved'
       WHEN p."INVOICE_ID" IS NOT NULL THEN 'pending' ELSE 'not_requested' END AS print_status
     FROM "FA_EXPORTS" e
-    JOIN "FA_PRODUCT_OWNER" o ON o."ID_OWNER"=e."OWNER_ID"
     LEFT JOIN ("FA_EXPORT_INVOICE" x JOIN "FA_SORAT_HESAB_HEADER" h
       ON h."ID_SORAT"=x."INVOICE_ID" AND NVL(h."SORAT_IS_DELETED",'no')='no')
       ON x."EXPORT_ID"=e."ID"
@@ -46,9 +41,9 @@ LIST_SQL = f'''SELECT {FIELDS},
 
 
 def record(cur, export_id, lock=False):
-    if lock and not db.one(cur, 'SELECT "ID" FROM "FA_EXPORTS" WHERE "ID"=:id FOR UPDATE', {'id': export_id}):
+    if lock and not db.one(cur, 'SELECT "ID" FROM "FA_EXPORTS" WHERE "ID"=:id AND "IS_DELETED"=\'no\' FOR UPDATE', {'id': export_id}):
         raise HTTPException(404, 'بار صادراتی یافت نشد')
-    row = db.one(cur, f'SELECT {FIELDS} FROM "FA_EXPORTS" e WHERE e."ID"=:id', {'id': export_id})
+    row = db.one(cur, f'SELECT {FIELDS} FROM "FA_EXPORTS" e WHERE e."ID"=:id AND e."IS_DELETED"=\'no\'', {'id': export_id})
     if not row:
         raise HTTPException(404, 'بار صادراتی یافت نشد')
     return row
@@ -61,9 +56,9 @@ def active_invoice(cur, export_id):
 
 
 def preview(cur, row):
-    owner = db.one(cur, OWNER_SQL, {'id': row['owner_id']})
-    if not owner:
-        raise HTTPException(422, 'صاحب کالا معتبر نیست')
+    owner = {dest: row.get(src) for src, dest in (
+        ('owner_name','buyer_name'),('owner_national_id','buyer_national_id'),
+        ('owner_economic_code','buyer_economic_code'),('owner_phone','buyer_phone'),('owner_address','buyer_address'))}
     settings = {r['key']: r['value'] for r in db.rows(cur, '''SELECT "SETTING_KEY" AS key,
         "VALUE_NUMBER" AS value FROM "FA_APP_SETTINGS" WHERE "SETTING_KEY" IN
         ('export_operation_rate','system_service_rate','tax_rate')''')}
@@ -87,7 +82,7 @@ def today():
 def list_exports():
     with get_connection() as conn:
         with conn.cursor() as cur:
-            return json_values(db.rows(cur, LIST_SQL + ' ORDER BY e."ID" DESC'))
+            return json_values(db.rows(cur, LIST_SQL + ' WHERE e."IS_DELETED"=\'no\' ORDER BY e."ID" DESC'))
 
 
 @router.post('', status_code=201)
@@ -103,17 +98,15 @@ def create_export(payload: ExportCreate, user=Depends(require_permission('export
                        for k, v in data.items()):
                     raise HTTPException(409, 'شناسه درخواست قبلاً برای بار دیگری استفاده شده است')
                 return {'id': prior['id']}
-            if not db.one(cur, OWNER_SQL, {'id': payload.owner_id}):
-                raise HTTPException(422, 'صاحب کالا معتبر نیست')
             out = cur.var(int)
             try:
                 cur.execute('''INSERT INTO "FA_EXPORTS"
-                    ("REQUEST_ID","OWNER_ID","PLATE","DRIVER_NAME","DRIVER_MOBILE","KOTAZH",
+                    ("REQUEST_ID","OWNER_NAME","OWNER_NATIONAL_ID","OWNER_ECONOMIC_CODE","OWNER_PHONE","OWNER_ADDRESS","VEHICLE_TYPE","PLATE","DRIVER_NAME","DRIVER_MOBILE","KOTAZH",
                      "DECLARED_WEIGHT","SCALE_WEIGHT","RECORD_DATE","CREATED_BY")
-                    VALUES (:request_id,:owner_id,:plate,:driver_name,:driver_mobile,:kotazh,
+                    VALUES (:request_id,:owner_name,:owner_national_id,:owner_economic_code,:owner_phone,:owner_address,:vehicle_type,:plate,:driver_name,:driver_mobile,:kotazh,
                      :declared_weight,:scale_weight,TO_DATE(:record_date,'YYYY-MM-DD'),:actor)
                     RETURNING "ID" INTO :new_id''',
-                    {**data, 'record_date': data['record_date'].isoformat(), 'request_id': str(payload.request_id),
+                    {**data, 'record_date': data['record_date'].isoformat() if data['record_date'] else None, 'request_id': str(payload.request_id),
                      'actor': user['id'], 'new_id': out})
             except oracledb.IntegrityError as exc:
                 raise HTTPException(409, 'درخواست هم‌زمان ثبت شده است؛ فهرست را تازه کنید') from exc
@@ -129,13 +122,13 @@ def update_export(export_id: int, payload: ExportInput, user=Depends(require_per
             record(cur, export_id, lock=True)
             if active_invoice(cur, export_id):
                 raise HTTPException(409, 'بار دارای صورتحساب فعال است؛ ابتدا صورتحساب را باطل کنید')
-            if not db.one(cur, OWNER_SQL, {'id': payload.owner_id}):
-                raise HTTPException(422, 'صاحب کالا معتبر نیست')
-            cur.execute('''UPDATE "FA_EXPORTS" SET "OWNER_ID"=:owner_id,"PLATE"=:plate,
+            cur.execute('''UPDATE "FA_EXPORTS" SET "OWNER_NAME"=:owner_name,"OWNER_NATIONAL_ID"=:owner_national_id,
+                "OWNER_ECONOMIC_CODE"=:owner_economic_code,"OWNER_PHONE"=:owner_phone,"OWNER_ADDRESS"=:owner_address,
+                "VEHICLE_TYPE"=:vehicle_type,"PLATE"=:plate,
                 "DRIVER_NAME"=:driver_name,"DRIVER_MOBILE"=:driver_mobile,"KOTAZH"=:kotazh,
                 "DECLARED_WEIGHT"=:declared_weight,"SCALE_WEIGHT"=:scale_weight,
                 "RECORD_DATE"=TO_DATE(:record_date,'YYYY-MM-DD'),"MODIFIED_AT"=SYSDATE,"MODIFIED_BY"=:actor
-                WHERE "ID"=:id''', {**payload.model_dump(), 'record_date': payload.record_date.isoformat(),
+                WHERE "ID"=:id''', {**payload.model_dump(), 'record_date': payload.record_date.isoformat() if payload.record_date else None,
                                     'actor': user['id'], 'id': export_id})
         conn.commit()
     return {'id': export_id}
@@ -170,7 +163,7 @@ def issue_invoice(export_id: int, payload: ExportIssue, user=Depends(require_per
             result = preview(cur, current)
             if result['preview_hash'] != payload.preview_hash:
                 raise HTTPException(409, 'اطلاعات یا نرخ‌ها تغییر کرده‌اند؛ پیش‌نمایش را دوباره محاسبه کنید')
-            number = require_number(payload.invoice_number)
+            number = payload.invoice_number
             ensure_available(cur, number)
             cur.execute('SELECT "SEQ_FA_INVOICE_RECORD".NEXTVAL FROM dual')
             invoice_id = int(cur.fetchone()[0])
@@ -183,8 +176,8 @@ def issue_invoice(export_id: int, payload: ExportIssue, user=Depends(require_per
                 VALUES (:iid,:invoice_number,:buyer,:address,:phone,:economic,:national,:kotazh,
                  CAST(SYSTIMESTAMP AT TIME ZONE 'Asia/Tehran' AS DATE),:actor,'no','no',:note,
                  :seller_name,:seller_address,:seller_national_id)''',
-                {**SELLER, 'iid': invoice_id, 'invoice_number': number, 'buyer': current['owner_id'],
-                 'address': owner['buyer_address'], 'phone': owner['buyer_phone'],
+                {**SELLER, 'iid': invoice_id, 'invoice_number': number, 'buyer': None,
+                 'address': owner['buyer_address'].encode('utf-8')[:550].decode('utf-8','ignore') if owner['buyer_address'] else None, 'phone': owner['buyer_phone'],
                  'economic': owner['buyer_economic_code'], 'national': owner['buyer_national_id'],
                  'kotazh': current['kotazh'], 'actor': user['id'], 'note': f"صورتحساب صادرات — بار {export_id}"})
             cur.executemany('''INSERT INTO "FA_SORA_HESAB_DETAILS"
@@ -212,7 +205,7 @@ def report(start: date, end: date, date_basis: Literal['record', 'invoice'] = 'r
         raise HTTPException(422, 'تاریخ پایان باید پس از تاریخ شروع باشد')
     # Only these fixed identifiers can enter the SQL; all user text is bound.
     date_column = 'e."RECORD_DATE"' if date_basis == 'record' else 'h."SORAT_CREATE_AT"'
-    where = [f"{date_column} >= TO_DATE(:start_date,'YYYY-MM-DD')",
+    where = ['e."IS_DELETED"=\'no\'', f"{date_column} >= TO_DATE(:start_date,'YYYY-MM-DD')",
              f"{date_column} < TO_DATE(:end_date,'YYYY-MM-DD')+1"]
     binds = {'start_date': start.isoformat(), 'end_date': end.isoformat()}
     if plate.strip():
@@ -231,8 +224,7 @@ def report(start: date, end: date, date_basis: Literal['record', 'invoice'] = 'r
     for key, value, column in [('kotazh', kotazh, 'e."KOTAZH"'),
         ('driver_name', driver_name, 'e."DRIVER_NAME"'), ('driver_mobile', driver_mobile, 'e."DRIVER_MOBILE"'),
         ('invoice_number', invoice_number, 'TO_CHAR(h."INVOICE_NUMBER")'),
-        ('owner', owner, '''COALESCE(JSON_VALUE(x."SNAPSHOT_JSON", '$.owner.buyer_name'),
-            o."COMPANY_NAME",TRIM(o."NAME" || ' ' || o."FAMILY"))''')]:
+        ('owner', owner, 'e."OWNER_NAME"')]:
         if value.strip():
             where.append(f"INSTR({column}, :{key})>0")
             binds[key] = digits(value).strip()
@@ -263,8 +255,8 @@ def report(start: date, end: date, date_basis: Literal['record', 'invoice'] = 'r
         periods[kind] = [grouped[k] for k in sorted(grouped)]
     return json_values({'items': items, 'income': periods, 'totals': {
         'count': len(items), 'invoices': sum(item['invoice_id'] is not None for item in items),
-        'declared_weight': sum((Decimal(str(item['declared_weight'])) for item in items), Decimal(0)),
-        'scale_weight': sum((Decimal(str(item['scale_weight'])) for item in items), Decimal(0)),
+        'declared_weight': sum((Decimal(str(item['declared_weight'] or 0)) for item in items), Decimal(0)),
+        'scale_weight': sum((Decimal(str(item['scale_weight'] or 0)) for item in items), Decimal(0)),
         'income': sum((Decimal(str(item['total'] or 0)) for item in items), Decimal(0))}})
 
 
@@ -272,7 +264,21 @@ def report(start: date, end: date, date_basis: Literal['record', 'invoice'] = 'r
 def get_export(export_id: int):
     with get_connection() as conn:
         with conn.cursor() as cur:
-            row = db.one(cur, LIST_SQL + ' WHERE e."ID"=:id', {'id': export_id})
+            row = db.one(cur, LIST_SQL + ' WHERE e."ID"=:id AND e."IS_DELETED"=\'no\'', {'id': export_id})
             if not row:
                 raise HTTPException(404, 'بار صادراتی یافت نشد')
             return json_values(row)
+
+
+@router.delete('/{export_id}', status_code=204)
+def delete_export(export_id: int, user=Depends(require_permission('exports.delete'))):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            record(cur, export_id, lock=True)
+            cur.execute('''UPDATE "FA_SORAT_HESAB_HEADER" SET "SORAT_IS_DELETED"='yes',
+                "SORAT_MODIFY_AT"=SYSDATE,"SORAT_MODIFY_BY"=:actor
+                WHERE "ID_SORAT" IN (SELECT "INVOICE_ID" FROM "FA_EXPORT_INVOICE" WHERE "EXPORT_ID"=:id)
+                AND NVL("SORAT_IS_DELETED",'no')='no' ''', {'id':export_id,'actor':user['id']})
+            cur.execute('''UPDATE "FA_EXPORTS" SET "IS_DELETED"='yes',"MODIFIED_AT"=SYSDATE,
+                "MODIFIED_BY"=:actor WHERE "ID"=:id''', {'id':export_id,'actor':user['id']})
+        conn.commit()

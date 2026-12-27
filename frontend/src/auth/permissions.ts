@@ -26,6 +26,7 @@ export const PERMISSION_CODES = [
   'invoice.approve_print',
   'exports.view',
   'exports.edit',
+  'exports.delete',
   'exports.issue',
   'exports.reports',
   'reports.stock',

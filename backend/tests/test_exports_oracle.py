@@ -34,7 +34,6 @@ def test_export_lifecycle_with_print_approval_and_reports(monkeypatch):
         try:
             with connection.cursor() as cur:
                 actor = db.one(cur, 'SELECT "ID" AS id FROM "FA_USERS" WHERE "IS_ACTIVE"=\'yes\' FETCH FIRST 1 ROWS ONLY')['id']
-                owner = db.one(cur, 'SELECT "ID_OWNER" AS id FROM "FA_PRODUCT_OWNER" FETCH FIRST 1 ROWS ONLY')['id']
                 cur.execute('''UPDATE "FA_APP_SETTINGS" SET "VALUE_NUMBER"=CASE "SETTING_KEY"
                     WHEN 'export_operation_rate' THEN 10 WHEN 'system_service_rate' THEN 100 WHEN 'tax_rate' THEN 10
                     ELSE "VALUE_NUMBER" END WHERE "SETTING_KEY" IN ('export_operation_rate','system_service_rate','tax_rate')''')
@@ -54,8 +53,10 @@ def test_export_lifecycle_with_print_approval_and_reports(monkeypatch):
             catalog = client.get('/admin/permissions')
             assert catalog.status_code == 200
             assert {p['code'] for p in catalog.json() if p['module'] == 'exports'} == {
-                'exports.view', 'exports.edit', 'exports.issue', 'exports.reports'}
-            body = dict(request_id=str(uuid4()), owner_id=owner, plate='12-الف-345-67', driver_name='آزمون صادرات',
+                'exports.view', 'exports.edit', 'exports.delete', 'exports.issue', 'exports.reports'}
+            body = dict(request_id=str(uuid4()), owner_name='صاحب کالای دستی', owner_national_id='1234567890',
+                owner_phone='09123456789', owner_economic_code='1234', owner_address='نشانی دستی', vehicle_type='تریلی',
+                plate='12-الف-345-67', driver_name='آزمون صادرات',
                 driver_mobile='09123456789', kotazh='TEST-'+str(uuid4())[:8], declared_weight='23.5', scale_weight='0', record_date=today)
             created = client.post('/exports', json=body)
             assert created.status_code == 201, created.text
@@ -78,6 +79,7 @@ def test_export_lifecycle_with_print_approval_and_reports(monkeypatch):
             assert client.put(f'/exports/{eid}', json=changed).status_code == 409
             saved = client.get(f'/invoice/{iid}').json()
             assert saved['export']['record']['plate'] == body['plate']
+            assert saved['header']['buyer_name'] == body['owner_name']
             assert saved['grand_total'] == preview['total']
             assert client.get(f'/invoice/{iid}/print-data').status_code == 403
             assert client.post(f'/invoice/{iid}/print-request').json()['status'] == 'pending'
@@ -108,6 +110,22 @@ def test_export_lifecycle_with_print_approval_and_reports(monkeypatch):
                 cur.execute('UPDATE "FA_INVOICE_PRINT_REQUEST" SET "DEADLINE_AT"=SYSDATE-1 WHERE "INVOICE_ID"=:id', {'id': second})
             assert client.get(f'/invoice/{second}/print-status').json()['status'] == 'auto_approved'
             assert client.get(f'/invoice/{second}/print-data').status_code == 200
+            assert client.delete(f'/exports/{eid}').status_code == 204
+            assert client.get(f'/exports/{eid}').status_code == 404
+            assert client.get(f'/invoice/{second}/print-data').status_code == 404
+            assert all(r['id'] != eid for r in client.get('/exports').json())
+            blank = client.post('/exports', json={'request_id':str(uuid4())})
+            assert blank.status_code == 201, blank.text
+            bid = blank.json()['id']
+            assert client.put(f'/exports/{bid}', json={'declared_weight':'0','scale_weight':'0'}).status_code == 200
+            bp = client.post(f'/exports/{bid}/preview').json()
+            manual_issue = {'request_id':str(uuid4()), 'preview_hash':bp['preview_hash']}
+            assert client.post(f'/exports/{bid}/invoice',json=manual_issue).status_code == 422
+            manual_issue['invoice_number'] = number + 1
+            issued_blank = client.post(f'/exports/{bid}/invoice',json=manual_issue)
+            assert issued_blank.status_code == 201, issued_blank.text
+            assert client.post(f'/exports/{bid}/invoice',json=manual_issue).json() == issued_blank.json()
+            assert client.delete(f'/exports/{bid}').status_code == 204
         finally:
             app.dependency_overrides.pop(get_current_user, None)
             connection.rollback()

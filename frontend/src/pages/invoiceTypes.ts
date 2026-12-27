@@ -30,9 +30,9 @@ export type RemainingSnapshot = {
   source: { description: string | null }; original_insurance: string
 }
 export type ExportSnapshot = {
-  record: { id: number; owner_id: number; plate: string; driver_name: string; driver_mobile: string;
-    kotazh: string; declared_weight: string; scale_weight: string; record_date: string }
-  owner: { buyer_name: string; buyer_address: string | null; buyer_phone: string | null;
+  record: { id: number; owner_id?: number | null; plate: string | null; driver_name: string | null; driver_mobile: string | null;
+    vehicle_type?: string | null; kotazh: string | null; declared_weight: string | null; scale_weight: string | null; record_date: string | null }
+  owner: { buyer_name: string | null; buyer_address: string | null; buyer_phone: string | null;
     buyer_national_id: string | null; buyer_economic_code: string | null }
   settings: { export_operation_rate: string; system_service_rate: string; tax_rate: string }
 }
