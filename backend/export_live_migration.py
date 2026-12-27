@@ -72,6 +72,16 @@ def quote(name):
     return '"' + name.replace('"', '""') + '"'
 
 
+def select_column(column):
+    """Keep CLOB JSON as original text instead of Oracle's automatic dict conversion.
+
+    The wrapper preserves the complete CLOB, including whitespace and numbers,
+    and keeps the existing string-based backup/restore format unchanged.
+    """
+    name = quote(column['name'])
+    return f'TO_CLOB({name})' if column['type'] == 'CLOB' else name
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True)
@@ -146,7 +156,7 @@ def main():
                     {"t": table},
                 )
                 pk = [row[0] for row in cur.fetchall()]
-                sql = "SELECT " + ", ".join(quote(c["name"]) for c in columns)
+                sql = "SELECT " + ", ".join(select_column(c) for c in columns)
                 sql += " FROM " + quote(table)
                 if pk:
                     sql += " ORDER BY " + ", ".join(quote(name) for name in pk)

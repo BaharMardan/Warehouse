@@ -102,7 +102,7 @@ def capture_schema(cfg, out_dir: Path) -> None:
 
 def export_rows(conn, out_dir: Path) -> dict:
     """Write every row of every warehouse table; return the manifest (without checksums)."""
-    from export_live_migration import encode, quote
+    from export_live_migration import encode, quote, select_column
     from extract_schema import _tables
 
     rows_dir = out_dir / "rows"
@@ -146,7 +146,7 @@ def export_rows(conn, out_dir: Path) -> dict:
                 {"t": table},
             )
             pk = [row[0] for row in cur.fetchall()]
-            sql = "SELECT " + ", ".join(quote(c["name"]) for c in columns) + " FROM " + quote(table)
+            sql = "SELECT " + ", ".join(select_column(c) for c in columns) + " FROM " + quote(table)
             if pk:
                 sql += " ORDER BY " + ", ".join(quote(name) for name in pk)
             cur.execute(sql)

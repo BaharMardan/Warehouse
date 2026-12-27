@@ -78,6 +78,13 @@ def test_export_lifecycle_with_print_approval_and_reports(monkeypatch):
             changed = {k: v for k, v in body.items() if k != 'request_id'}
             assert client.put(f'/exports/{eid}', json=changed).status_code == 409
             saved = client.get(f'/invoice/{iid}').json()
+            from export_live_migration import select_column, encode, decode
+            with connection.cursor() as cur:
+                cur.execute('SELECT ' + select_column({'name':'SNAPSHOT_JSON','type':'CLOB'}) +
+                            ' FROM "FA_EXPORT_INVOICE" WHERE "INVOICE_ID"=:id', {'id':iid})
+                snapshot_text = cur.fetchone()[0]
+            assert isinstance(snapshot_text, str)
+            assert decode(encode(snapshot_text)) == snapshot_text
             assert saved['export']['record']['plate'] == body['plate']
             assert saved['header']['buyer_name'] == body['owner_name']
             assert saved['grand_total'] == preview['total']
