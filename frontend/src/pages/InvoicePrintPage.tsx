@@ -133,7 +133,7 @@ function InvoicePrintContent() {
                 <span>شماره پلاک: <bdi dir="ltr">{shown(data.export.record.plate?.split('|').filter(Boolean).join(' / '))}</bdi></span>
                 <span>نام راننده: {shown(data.export.record.driver_name)}</span>
                 <span>موبایل راننده: <bdi dir="ltr">{shown(data.export.record.driver_mobile)}</bdi></span>
-                <span>تاریخ بار: {jalali(data.export.record.record_date)}</span>
+                <span>تاریخ ثبت کالا: {jalali(data.export.record.record_date)}</span>
               </> : <span>
                 شماره قبض: <bdi dir="ltr">{shown(h.ghabz_number ?? h.buyer_ghabz_number ?? h.ghabz_id)}</bdi>
               </span>}

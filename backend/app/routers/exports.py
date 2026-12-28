@@ -42,10 +42,10 @@ LIST_SQL = f'''SELECT {FIELDS},
 
 def record(cur, export_id, lock=False):
     if lock and not db.one(cur, 'SELECT "ID" FROM "FA_EXPORTS" WHERE "ID"=:id AND "IS_DELETED"=\'no\' FOR UPDATE', {'id': export_id}):
-        raise HTTPException(404, 'بار صادراتی یافت نشد')
+        raise HTTPException(404, 'کالای صادراتی یافت نشد')
     row = db.one(cur, f'SELECT {FIELDS} FROM "FA_EXPORTS" e WHERE e."ID"=:id AND e."IS_DELETED"=\'no\'', {'id': export_id})
     if not row:
-        raise HTTPException(404, 'بار صادراتی یافت نشد')
+        raise HTTPException(404, 'کالای صادراتی یافت نشد')
     return row
 
 
@@ -96,7 +96,7 @@ def create_export(payload: ExportCreate, user=Depends(require_permission('export
                 saved = record(cur, prior['id'])
                 if any((saved[k].date() if isinstance(saved[k], datetime) else saved[k]) != v
                        for k, v in data.items()):
-                    raise HTTPException(409, 'شناسه درخواست قبلاً برای بار دیگری استفاده شده است')
+                    raise HTTPException(409, 'شناسه درخواست قبلاً برای کالا دیگری استفاده شده است')
                 return {'id': prior['id']}
             out = cur.var(int)
             try:
@@ -121,7 +121,7 @@ def update_export(export_id: int, payload: ExportInput, user=Depends(require_per
         with conn.cursor() as cur:
             record(cur, export_id, lock=True)
             if active_invoice(cur, export_id):
-                raise HTTPException(409, 'بار دارای صورتحساب فعال است؛ ابتدا صورتحساب را باطل کنید')
+                raise HTTPException(409, 'کالا دارای صورتحساب فعال است؛ ابتدا صورتحساب را باطل کنید')
             cur.execute('''UPDATE "FA_EXPORTS" SET "OWNER_NAME"=:owner_name,"OWNER_NATIONAL_ID"=:owner_national_id,
                 "OWNER_ECONOMIC_CODE"=:owner_economic_code,"OWNER_PHONE"=:owner_phone,"OWNER_ADDRESS"=:owner_address,
                 "VEHICLE_TYPE"=:vehicle_type,"PLATE"=:plate,
@@ -159,7 +159,7 @@ def issue_invoice(export_id: int, payload: ExportIssue, user=Depends(require_per
                     raise HTTPException(409, 'شناسه درخواست قبلاً استفاده شده است')
                 return {'invoice_id': prior['invoice_id']}
             if active_invoice(cur, export_id):
-                raise HTTPException(409, 'برای این بار صورتحساب فعال وجود دارد')
+                raise HTTPException(409, 'برای این کالا صورتحساب فعال وجود دارد')
             result = preview(cur, current)
             if result['preview_hash'] != payload.preview_hash:
                 raise HTTPException(409, 'اطلاعات یا نرخ‌ها تغییر کرده‌اند؛ پیش‌نمایش را دوباره محاسبه کنید')
@@ -179,7 +179,7 @@ def issue_invoice(export_id: int, payload: ExportIssue, user=Depends(require_per
                 {**SELLER, 'iid': invoice_id, 'invoice_number': number, 'buyer': None,
                  'address': owner['buyer_address'].encode('utf-8')[:550].decode('utf-8','ignore') if owner['buyer_address'] else None, 'phone': owner['buyer_phone'],
                  'economic': owner['buyer_economic_code'], 'national': owner['buyer_national_id'],
-                 'kotazh': current['kotazh'], 'actor': user['id'], 'note': f"صورتحساب صادرات — بار {export_id}"})
+                 'kotazh': current['kotazh'], 'actor': user['id'], 'note': f"صورتحساب صادرات — کالا {export_id}"})
             cur.executemany('''INSERT INTO "FA_SORA_HESAB_DETAILS"
                 ("ID_SORA_HEADER","DESCRIPTION","NUMBER_KALA","WEIGHTE","PRICE_DETAILS","ROW_KIND",
                  "CALC_NOTE","TAKHFIF_DETAILS","TAKHFIF_ALL","CREATE_AT","CREATE_BY","IS_DELETED")
@@ -266,7 +266,7 @@ def get_export(export_id: int):
         with conn.cursor() as cur:
             row = db.one(cur, LIST_SQL + ' WHERE e."ID"=:id AND e."IS_DELETED"=\'no\'', {'id': export_id})
             if not row:
-                raise HTTPException(404, 'بار صادراتی یافت نشد')
+                raise HTTPException(404, 'کالای صادراتی یافت نشد')
             return json_values(row)
 
 

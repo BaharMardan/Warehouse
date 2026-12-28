@@ -53,6 +53,8 @@ SERVICE_LABELS = {
     "vehicle_enter": "هزینه کل حق ورودی (حق محوطه)",
 }
 
+SUPPLEMENTARY_LABEL = 'خدمات تکمیلی و غیر متعارف'
+
 # Pricing type on a strip/stuffing/crane junction selects the tariff column;
 # NULL or unknown means "normal". unloading/loading use the per-ton handling
 # amount computed from the carrier's goods.
@@ -135,7 +137,7 @@ def service_charges(*, other, strip, night, diamound, vehicle, container_weights
     for item in other:
         if item.get('is_supplementary') == 1:
             name=str(item.get('title') or '').strip()
-            description=SERVICE_LABELS['other_service'] + (f' ({name})' if name else '')
+            description=SUPPLEMENTARY_LABEL + (f' ({name})' if name else '')
             charges.append(ServiceCharge(description,None,to_decimal(item.get('price'))))
             continue
         count = to_decimal(item.get("number_service"))
@@ -346,7 +348,7 @@ def service_rank(description) -> int:
     labels = handling_labels(text)
     if labels:
         return 0 if any(label in ("استریپ", "تخلیه") for label in labels) else 1
-    if text.startswith("سایر خدمات — "):
+    if text.startswith("سایر خدمات — ") or text.startswith(SUPPLEMENTARY_LABEL):
         return SERVICE_ORDER.index(SERVICE_LABELS["other_service"])
     for index, label in enumerate(SERVICE_ORDER):
         if text.startswith(label):
@@ -367,6 +369,20 @@ def service_rows(allocated: list[dict], ratio) -> list[InvoiceRow]:
         rows.append(InvoiceRow("service", item["description"], amount, f"{note} = {sc.fmt(amount)}",
                                service_line=int(item["line_no"])))
     return rows
+
+
+def receipt_supplementary_rows(receipt: dict) -> list[InvoiceRow]:
+    """Receipt-only charge, outside the tally pool and never apportioned."""
+    amount = receipt.get('supplementary_amount')
+    if amount is None or receipt.get('is_master') == 'yes':
+        return []
+    amount = _dec(amount)
+    if not amount.is_finite() or amount < 0 or amount != amount.to_integral_value():
+        raise ValueError('مبلغ خدمات تکمیلی و غیر متعارف قبض نامعتبر است')
+    name = str(receipt.get('supplementary_name') or '').strip()
+    label = SUPPLEMENTARY_LABEL + (f' ({name})' if name else '')
+    return [InvoiceRow('service', label, amount,
+                       f'مبلغ اختصاصی این قبض = {sc.fmt(amount)}')]
 
 
 def insurance_row(value, cover: InsuranceCover, prior_receipts_value, days: int,

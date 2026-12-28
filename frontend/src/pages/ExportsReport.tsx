@@ -15,7 +15,7 @@ type Filters = { start: string; end: string; date_basis: string; owner: string; 
   driver_name: string; driver_mobile: string; declared_weight: string; scale_weight: string; invoice_number: string; state: string }
 type Result = { items: ExportRecord[]; totals: { count: number; invoices: number; declared_weight: string; scale_weight: string; income: string };
   income: Record<'day' | 'month' | 'year', { period: string; count: number; total: string }[]> }
-const csvHeaders = ['صاحب کالا', 'شماره پلاک', 'نام راننده', 'موبایل راننده', 'شماره کوتاژ', 'وزن اظهار (kg)', 'وزن باسکول (kg)', 'تاریخ بار', 'شماره صورتحساب', 'تاریخ صورتحساب', 'مبلغ (ریال)']
+const csvHeaders = ['صاحب کالا', 'شماره پلاک', 'نام راننده', 'موبایل راننده', 'شماره کوتاژ', 'وزن اظهار (kg)', 'وزن باسکول (kg)', 'تاریخ ثبت کالا', 'شماره صورتحساب', 'تاریخ صورتحساب', 'مبلغ (ریال)']
 export function ExportsReport() {
   const today = useQuery({ queryKey: ['exports-today'], queryFn: () => apiGet<{ today: string }>('/exports/today'), staleTime: 0 })
   const [filters, setFilters] = useState<Filters>({ start: '', end: '', date_basis: 'invoice', owner: '', plate: '', kotazh: '', driver_name: '', driver_mobile: '', declared_weight: '', scale_weight: '', invoice_number: '', state: 'all' })
@@ -49,7 +49,7 @@ export function ExportsReport() {
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
         <JalaliDate label="از تاریخ" value={filters.start} onChange={v => set('start', v || '')} />
         <JalaliDate label="تا تاریخ" value={filters.end} onChange={v => set('end', v || '')} />
-        <Select label="مبنای بازه تاریخ" value={filters.date_basis} onChange={v => set('date_basis', v || 'invoice')} data={[{ value: 'invoice', label: 'تاریخ صدور صورتحساب (درآمد)' }, { value: 'record', label: 'تاریخ بار صادراتی' }]} />
+        <Select label="مبنای بازه تاریخ" value={filters.date_basis} onChange={v => set('date_basis', v || 'invoice')} data={[{ value: 'invoice', label: 'تاریخ صدور صورتحساب (درآمد)' }, { value: 'record', label: 'تاریخ ثبت کالای صادراتی' }]} />
         <Select label="وضعیت" value={filters.state} onChange={v => set('state', v || 'all')} data={[{ value: 'all', label: 'همه' }, { value: 'issued', label: 'دارای صورتحساب فعال' }, { value: 'draft', label: 'بدون صورتحساب فعال' }]} />
         {([['owner', 'نام صاحب کالا'], ['kotazh', 'شماره کوتاژ'], ['driver_name', 'نام راننده'], ['driver_mobile', 'موبایل راننده'], ['invoice_number', 'شماره صورتحساب']] as const).map(([key, label]) =>
           <TextInput key={key} label={label} value={filters[key]} onChange={e => set(key, e.currentTarget.value)} />)}
@@ -64,7 +64,7 @@ export function ExportsReport() {
     {report.isFetching && <Loader />}{report.isError && <Alert color="red">{errorMessage(report.error, 'دریافت گزارش ناموفق بود.')}</Alert>}
     {report.data && <>
       <SimpleGrid cols={{ base: 2, md: 5 }}>{[
-        ['تعداد بار', report.data.totals.count], ['تعداد صورتحساب', report.data.totals.invoices],
+        ['تعداد کالا', report.data.totals.count], ['تعداد صورتحساب', report.data.totals.invoices],
         ['وزن اظهار (kg)', quantity(report.data.totals.declared_weight)], ['وزن باسکول (kg)', quantity(report.data.totals.scale_weight)], ['درآمد (ریال)', money(report.data.totals.income)],
       ].map(([title, value]) => <Paper key={title} withBorder p="md"><Text size="sm" c="dimmed">{title}</Text><Text fw={800}>{value}</Text></Paper>)}</SimpleGrid>
       <Paper withBorder p="md"><Group justify="space-between"><Title order={4}>کالاهای صادراتی در بازه</Title><Button variant="light" color="green" onClick={download}>خروجی Excel (CSV)</Button></Group>

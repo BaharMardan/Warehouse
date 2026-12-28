@@ -33,6 +33,8 @@ def receipts(cursor, tally_id):
         h."WORKFLOW_STATUS" AS status, h."REQUIRES_INVOICE" AS requires_invoice,
         h."KEEPER_REQUIRED" AS keeper_required, h."PALLET_QUANTITY" AS pallet_quantity,
         h."ALLOCATION_RATIO" AS allocation_ratio,
+        h."SUPPLEMENTARY_NAME" AS supplementary_name,
+        h."SUPPLEMENTARY_AMOUNT" AS supplementary_amount,
         (SELECT COUNT(*) FROM "FA_ghabz_anbar_DETAILES" d
          WHERE d."ID_GHABZ_ANBAR_HEADAR" = h."ID_ghabz" AND d."IS_DELETED" = 'no') AS line_count
         FROM "fa_ghabz_anbar_header" h

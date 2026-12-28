@@ -149,7 +149,7 @@ export function RemainingInvoiceModal({ receiptId, close, nonCustoms = false }: 
             {services.map((row, index) => <Group key={row.key} align="flex-end" gap="sm" wrap="nowrap">
               <Select classNames={{ dropdown: 'remaining-services-dropdown', option: 'remaining-colored-option' }} label="خدمت" placeholder="انتخاب خدمت" searchable required radius="md" style={{ flex: 1, minWidth: 0 }} value={row.id}
                 disabled={issue.isPending} data={[...data.other_services.map(service => ({ value: String(service.id), label: service.title })),
-                  { value: '__supplementary__', label: row.customName?.trim() ? `خدمات تکمیلی (${row.customName.trim()})` : 'خدمات تکمیلی' }]}
+                  { value: '__supplementary__', label: row.customName?.trim() ? `خدمات تکمیلی و غیر متعارف (${row.customName.trim()})` : 'خدمات تکمیلی و غیر متعارف' }]}
                 onChange={id => {
                   if (id === '__supplementary__') setCustomEditor({ key: row.key, name: row.customName ?? '', amount: row.customAmount ?? '' })
                   else setServices(previous => previous.map(item => item.key === row.key ? { ...item, id } : item))
@@ -228,7 +228,7 @@ export function RemainingInvoiceModal({ receiptId, close, nonCustoms = false }: 
       </Paper>
     </Stack>
   </Modal>
-  <Modal opened={customEditor !== null} onClose={() => setCustomEditor(null)} title="خدمات تکمیلی" centered dir="rtl" zIndex={400}>
+  <Modal opened={customEditor !== null} onClose={() => setCustomEditor(null)} title="خدمات تکمیلی و غیر متعارف" centered dir="rtl" zIndex={400}>
     {customEditor && <Stack>
       <TextInput label="نام خدمت (اختیاری)" value={customEditor.name} maxLength={200}
         onChange={event => setCustomEditor({ ...customEditor, name: event.currentTarget.value })} />

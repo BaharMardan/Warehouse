@@ -142,7 +142,7 @@ def calculate(*, payload: RemainingInput, source: dict, tariff: dict, cargo: str
     supplementary_snapshot = []
     for selected in payload.supplementary_services:
         name=(selected.name or '').strip()
-        description=ri.SERVICE_LABELS['other_service'] + (f' ({name})' if name else '')
+        description=ri.SUPPLEMENTARY_LABEL + (f' ({name})' if name else '')
         services.append(ri.InvoiceRow('service',description,selected.amount,
             f'مبلغ واردشده: {sc.fmt(selected.amount)} ریال'))
         supplementary_snapshot.append({'name':name or None,'amount':selected.amount})

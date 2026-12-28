@@ -6,8 +6,8 @@ from app.services.income_report import classify_row
 from tests.test_remaining_demand import request,context
 
 
-@pytest.mark.parametrize('name,description',[(None,'هزینه کل سایر خدمات'),('', 'هزینه کل سایر خدمات'),
-    ('  جابه‌جایی  ','هزینه کل سایر خدمات (جابه‌جایی)')])
+@pytest.mark.parametrize('name,description',[(None,'خدمات تکمیلی و غیر متعارف'),('', 'خدمات تکمیلی و غیر متعارف'),
+    ('  جابه‌جایی  ','خدمات تکمیلی و غیر متعارف (جابه‌جایی)')])
 def test_manual_service_uses_exact_amount_and_optional_parenthesized_name(name,description):
     payload=request(supplementary_services=[{'name':name,'amount':1500}])
     result=calculate(payload=payload,**context())

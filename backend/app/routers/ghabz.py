@@ -708,11 +708,12 @@ or the picker will offer quantities the insert refuses.
 """
 import logging
 import re
+from decimal import Decimal
 from datetime import datetime
 
 import oracledb
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.auth.deps import require_permission
 from app.core.db import get_connection
@@ -744,6 +745,17 @@ class GhabzExtrasInput(BaseModel):
     number_ghabz_uniqe: int | None = None
     description: str | None = None
     pallet_quantity: int | None = Field(default=None, strict=True, ge=1)
+    supplementary_name: str | None = Field(default=None, max_length=200)
+    supplementary_amount: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False,
+                                               max_digits=15, decimal_places=0)
+
+    @model_validator(mode='after')
+    def validate_supplementary(self):
+        if 'supplementary_name' in self.model_fields_set:
+            self.supplementary_name = (self.supplementary_name or '').strip() or None
+        if self.supplementary_name and self.supplementary_amount is None:
+            raise ValueError('مبلغ خدمات تکمیلی و غیر متعارف الزامی است')
+        return self
 
 logger = logging.getLogger(__name__)
 
@@ -849,6 +861,8 @@ SELECT
           AND NVL(other."IS_MASTER", 'no') = 'no'
     )) AS available_pallet_quantity,
     h."DESCRIPTION"          AS description,
+    h."SUPPLEMENTARY_NAME"   AS supplementary_name,
+    h."SUPPLEMENTARY_AMOUNT" AS supplementary_amount,
     h."CREATE_AT"            AS create_at,
     u."USERNAME"             AS created_by_username,
     u."FULL_NAME"            AS created_by_full_name
@@ -1176,8 +1190,23 @@ def update_ghabz_extras(
                 validate_pallet_quantity(provided["pallet_quantity"], receipt[0],
                                         tally[0] if tally else None, tally[1] if tally else None,
                                         allocated_other)
+            if {'supplementary_name', 'supplementary_amount'} & provided.keys():
+                if receipt[0] == 'yes':
+                    raise HTTPException(422, 'خدمات تکمیلی و غیر متعارف مخصوص قبض فقط برای قبض تفکیکی مجاز است')
+                if receipt[2] in ('finalized', 'invoice_issued'):
+                    receipt_db.conflict('خدمات تکمیلی و غیر متعارف قبض نهایی قابل تغییر نیست؛ ابتدا قبض را برای اصلاح بازگردانید')
+                cursor.execute('''SELECT COUNT(*) FROM "FA_SORAT_HESAB_HEADER"
+                    WHERE "ID_GHABZ_ANBAR" = :hid AND NVL("SORAT_IS_DELETED", 'no') = 'no' ''',
+                    {'hid': header_id})
+                if cursor.fetchone()[0]:
+                    receipt_db.conflict('این قبض صورتحساب فعال دارد؛ ابتدا صورتحساب را باطل کنید')
+                # Both fields form one optional service; avoid partial stale updates.
+                provided['supplementary_name'] = payload.supplementary_name
+                provided['supplementary_amount'] = payload.supplementary_amount
             columns = {"number_ghabz_uniqe": "number_ghabz_uniqe",
-                       "description": "DESCRIPTION", "pallet_quantity": "PALLET_QUANTITY"}
+                       "description": "DESCRIPTION", "pallet_quantity": "PALLET_QUANTITY",
+                       "supplementary_name": "SUPPLEMENTARY_NAME",
+                       "supplementary_amount": "SUPPLEMENTARY_AMOUNT"}
             if provided:
                 assignments = [f'"{columns[key]}" = :{key}' for key in provided]
                 assignments += ['"MODIFY_AT" = SYSDATE', '"MODIFY_BY" = :actor']

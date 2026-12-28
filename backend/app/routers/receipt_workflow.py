@@ -590,6 +590,7 @@ def calculate_invoice(cur, current, tally, payload):
         allocated.append({"line_no": charge["line_no"], "description": charge["description"],
                           "total": charge["price"], "amount": amount})
     services = ri.service_rows(allocated, ratio)
+    services += ri.receipt_supplementary_rows(current)
 
     # --- insurance: shared ceilings consumed in tally registration order ---------
     missing = missing_customs(cur, receipt_id)

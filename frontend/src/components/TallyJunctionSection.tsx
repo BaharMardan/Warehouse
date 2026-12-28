@@ -720,7 +720,7 @@ export function TallyJunctionSection({ config, tallyId }: { config: JunctionConf
             valueKey={config.catalogValueKey}
             labelKey={config.catalogLabel}
             value={rateId}
-            additionalOptions={config.key === 'other-service' ? [{ value: -1, label: 'خدمات تکمیلی' }] : undefined}
+            additionalOptions={config.key === 'other-service' ? [{ value: -1, label: 'خدمات تکمیلی و غیر متعارف' }] : undefined}
             onChange={setRateId}
             onPick={(row) => setSnapCode(row?.code ?? null)}
             variantOptions={

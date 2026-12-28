@@ -39,7 +39,7 @@ export function ExportsPage() {
     row.driver_mobile, row.declared_weight, row.scale_weight, jalali(row.record_date), row.invoice_number]
     .some(value => normalizeSearchDigits(String(value ?? '')).includes(term)))
   return <Stack dir="rtl">
-    <PageHeader title="صادرات" subtitle="ثبت بار صادراتی و صدور صورتحساب" color="green"
+    <PageHeader title="صادرات" subtitle="ثبت کالای صادراتی و صدور صورتحساب" color="green"
       actions={<Group>{can('exports.edit') && <Button component={Link} to="/exports/new" color="green">افزودن صادرات</Button>}<BackButton to="/" /></Group>} />
     <Tabs value={tab} onChange={setTab} color="green">
       <Tabs.List><Tabs.Tab value="list">لیست صادراتی‌ها</Tabs.Tab>{can('exports.reports') && <Tabs.Tab value="reports">گزارش‌گیری صادرات</Tabs.Tab>}</Tabs.List>
@@ -52,15 +52,17 @@ export function ExportsPage() {
             <Table.Td>{index + 1}</Table.Td><Table.Td>{row.owner_name}</Table.Td><Table.Td><IranianPlate value={row.plate} /></Table.Td><Table.Td>{row.kotazh}</Table.Td>
             <Table.Td>{quantity(row.declared_weight)}</Table.Td><Table.Td>{quantity(row.scale_weight)}</Table.Td><Table.Td>{jalali(row.record_date)}</Table.Td>
             <Table.Td>{row.invoice_id ? <Button component={Link} to={`/invoice/${row.invoice_id}`} size="xs" variant="light" color="green">{row.invoice_number}</Button> : <Badge color="gray">ذخیره‌شده</Badge>}</Table.Td>
-            <Table.Td><Group gap="xs" wrap="nowrap"><Button component={Link} to={`/exports/${row.id}`} variant="light" size="xs" color="green">مشاهده / تکمیل</Button>
+            <Table.Td><Group gap="xs" wrap="nowrap"><Button component={Link} to={`/exports/${row.id}`} variant="light" size="xs" color="green">مشاهده</Button>
+              {can('exports.edit') && <Button component={Link} to={`/exports/${row.id}`} variant="light" size="xs" color="blue"
+                disabled={!!row.invoice_id} title={row.invoice_id ? 'برای ویرایش ابتدا صورتحساب فعال را باطل کنید' : 'ویرایش کالای صادراتی'}>ویرایش</Button>}
               {can('exports.delete') && <Button color="red" variant="light" size="xs" onClick={() => { remove.reset(); setDeleting(row) }}>حذف</Button>}</Group></Table.Td>
           </Table.Tr>)}</Table.Tbody>
         </Table></Table.ScrollContainer>{!list.isPending && !rows.length && <Text ta="center" c="dimmed" p="md">موردی یافت نشد.</Text>}</Paper>
       </Stack></Tabs.Panel>
       {can('exports.reports') && <Tabs.Panel value="reports" pt="md">{tab === 'reports' && <ExportsReport />}</Tabs.Panel>}
     </Tabs>
-    <Modal opened={!!deleting} onClose={() => { if (!remove.isPending) setDeleting(null) }} title="حذف بار صادراتی" centered dir="rtl" closeOnClickOutside={!remove.isPending} closeOnEscape={!remove.isPending} withCloseButton={!remove.isPending}>
-      <Stack><Text>بار صادراتی {deleting?.id} از فهرست فعال حذف شود؟</Text>
+    <Modal opened={!!deleting} onClose={() => { if (!remove.isPending) setDeleting(null) }} title="حذف کالای صادراتی" centered dir="rtl" closeOnClickOutside={!remove.isPending} closeOnEscape={!remove.isPending} withCloseButton={!remove.isPending}>
+      <Stack><Text>کالای صادراتی {deleting?.id} از فهرست فعال حذف شود؟</Text>
         {deleting?.invoice_id && <Alert color="orange">صورتحساب فعال شمارهٔ {deleting.invoice_number} نیز باطل می‌شود. سوابق برای پیگیری حفظ می‌شوند.</Alert>}
         {remove.isError && <Alert color="red">{errorMessage(remove.error, 'حذف انجام نشد.')}</Alert>}
         <Group><Button color="red" loading={remove.isPending} onClick={() => deleting && remove.mutate(deleting.id)}>حذف صادرات</Button><Button variant="default" disabled={remove.isPending} onClick={() => setDeleting(null)}>انصراف</Button></Group>
@@ -103,13 +105,13 @@ export function ExportFormPage() {
     },
   })
   if (!isNew && record.isPending) return <Loader />
-  if (record.isError) return <Alert color="red">{errorMessage(record.error, 'دریافت بار ناموفق بود.')}</Alert>
+  if (record.isError) return <Alert color="red">{errorMessage(record.error, 'دریافت کالا ناموفق بود.')}</Alert>
   return <Stack dir="rtl">
-    <PageHeader title={isNew ? 'افزودن بار صادراتی' : `بار صادراتی ${id}`} color="green" actions={<BackButton to="/exports" />} />
-    {record.data?.invoice_id && <Alert color="green">صورتحساب صادر شده است. اطلاعات این بار تا زمان ابطال صورتحساب قابل تغییر نیست.
+    <PageHeader title={isNew ? 'افزودن کالای صادراتی' : `کالای صادراتی ${id}`} color="green" actions={<BackButton to="/exports" />} />
+    {record.data?.invoice_id && <Alert color="green">صورتحساب صادر شده است. اطلاعات این کالا تا زمان ابطال صورتحساب قابل تغییر نیست.
       <Button component={Link} to={`/invoice/${record.data.invoice_id}`} variant="light" color="green" mx="sm">مشاهده صورتحساب {record.data.invoice_number}</Button></Alert>}
     <Paper withBorder radius="lg" p="lg"><Stack>
-      <Title order={4}>اطلاعات بار صادراتی</Title>
+      <Title order={4}>اطلاعات کالای صادراتی</Title>
       <Paper withBorder radius="md" p="md" className="exports-owner-box">
       <Title order={5} mb="md">مشخصات صاحب کالا</Title>
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -118,7 +120,7 @@ export function ExportFormPage() {
       </SimpleGrid>
       </Paper>
       <Paper withBorder radius="md" p="md" className="exports-cargo-box">
-      <Title order={5} mb="md">اطلاعات بار و راننده</Title>
+      <Title order={5} mb="md">اطلاعات کالا و راننده</Title>
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <TermValueSelect label="نوع وسیلهٔ نقلیه" categoryId={5} value={form.vehicle_type || null} onChange={v => set('vehicle_type', v || '')} disabled={locked || save.isPending} />
         <fieldset className="exports-plate-field" disabled={locked || save.isPending} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, pointerEvents: locked || save.isPending ? 'none' : undefined }}>

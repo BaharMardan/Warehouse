@@ -21,7 +21,7 @@ def test_optional_name_and_zero_amount_are_valid():
     assert item.custom_amount==0 and item.custom_name is None
 
 
-@pytest.mark.parametrize('name,expected',[(None,'هزینه کل سایر خدمات'),(' test ','هزینه کل سایر خدمات (test)')])
+@pytest.mark.parametrize('name,expected',[(None,'خدمات تکمیلی و غیر متعارف'),(' test ','خدمات تکمیلی و غیر متعارف (test)')])
 def test_snapshot_charges_manual_price_once_and_preserves_normal_services(name,expected):
     charges=service_charges(other=[{'title':name,'price':'1500','is_supplementary':1,'number_service':99},
         {'title':'catalog','price':'100','number_service':3}],

@@ -807,9 +807,9 @@ class TaliKalaOtherServiceInput(BaseModel):
     @model_validator(mode='after')
     def validate_manual_service(self):
         if self.custom_amount is not None and self.kala_other_service_id is not None:
-            raise ValueError('خدمات تکمیلی نباید به تعرفه ثابت متصل باشد')
+            raise ValueError('خدمات تکمیلی و غیر متعارف نباید به تعرفه ثابت متصل باشد')
         if self.custom_name and self.custom_amount is None:
-            raise ValueError('مبلغ خدمات تکمیلی الزامی است')
+            raise ValueError('مبلغ خدمات تکمیلی و غیر متعارف الزامی است')
         return self
 
 # ----- fa_tali_kala_strip -----

@@ -434,7 +434,7 @@ import { BackButton } from '../components/BackButton'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge, Title, Button, Group, Table, Paper, Loader, Center, Text, Divider,
-  Modal, TextInput, Textarea, Grid,
+  Modal, TextInput, Textarea, Grid, Input,
 } from '@mantine/core'
 import { apiGet, apiSend, errorMessage } from '../api/client'
 import { IconPrint } from '../components/icons'
@@ -476,6 +476,8 @@ type GhabzSummary = {
   cargo_type: string | null
   total_pallet_quantity: number | null
   available_pallet_quantity: number | null
+  supplementary_name: string | null
+  supplementary_amount: number | null
 }
 
 function normalizeDigits(s: string): string {
@@ -511,6 +513,14 @@ export function GhabzDetailPage() {
   const [uniqeId, setUniqeId] = useState('')
   const [description, setDescription] = useState('')
   const [palletQuantity, setPalletQuantity] = useState('')
+  const [supplementaryName, setSupplementaryName] = useState('')
+  const [supplementaryAmount, setSupplementaryAmount] = useState('')
+  const showSupplementary = summary != null && summary.is_master !== 'yes'
+  const supplementaryText = normalizeDigits(supplementaryAmount).replace(/[,،٬\s]/g, '')
+  const supplementaryValue = supplementaryText === '' ? null : Number(supplementaryText)
+  const supplementaryError = supplementaryText !== ''
+    ? (!/^\d{1,15}$/.test(supplementaryText) ? 'مبلغ باید عدد صحیح نامنفی و حداکثر ۱۵ رقم باشد' : null)
+    : supplementaryName.trim() ? 'مبلغ خدمات تکمیلی و غیر متعارف را وارد کنید' : null
   const showPalletQuantity = summary != null && summary.is_master !== 'yes' && summary.cargo_type === 'volumetric'
   const palletText = normalizeDigits(palletQuantity.trim())
   const palletValue = palletText === '' ? null : Number(palletText)
@@ -524,13 +534,20 @@ export function GhabzDetailPage() {
     setUniqeId(summary?.number_ghabz_uniqe == null ? '' : String(summary.number_ghabz_uniqe))
     setDescription(summary?.description ?? '')
     setPalletQuantity(summary?.pallet_quantity == null ? '' : String(summary.pallet_quantity))
-  }, [headerId, summary?.number_ghabz_uniqe, summary?.description, summary?.pallet_quantity])
+    setSupplementaryName(summary?.supplementary_name ?? '')
+    setSupplementaryAmount(summary?.supplementary_amount == null ? '' : String(summary.supplementary_amount))
+  }, [headerId, summary?.number_ghabz_uniqe, summary?.description, summary?.pallet_quantity,
+      summary?.supplementary_name, summary?.supplementary_amount])
 
   const saveExtras = useMutation({
     mutationFn: () => apiSend(`/ghabz/${headerId}/extras`, 'PUT', {
       number_ghabz_uniqe: uniqeId.trim() === '' ? null : Number(normalizeDigits(uniqeId)),
       description: description.trim() === '' ? null : description,
       ...(showPalletQuantity ? { pallet_quantity: palletValue } : {}),
+      ...(showSupplementary ? {
+        supplementary_name: supplementaryName.trim() || null,
+        supplementary_amount: supplementaryValue,
+      } : {}),
     }),
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['ghabz-summary'] }), qc.invalidateQueries({ queryKey: ['receipt-workflow'] })]),
   })
@@ -540,6 +557,8 @@ export function GhabzDetailPage() {
   const createdBy = summary?.created_by_full_name?.trim() || summary?.created_by_username?.trim()
   const savedUniqueId = summary?.number_ghabz_uniqe == null ? '' : String(summary.number_ghabz_uniqe)
   const extrasChanged = uniqeId.trim() !== savedUniqueId || description !== (summary?.description ?? '') || (showPalletQuantity && palletValue !== (summary?.pallet_quantity ?? null))
+    || (showSupplementary && (supplementaryName.trim() !== (summary?.supplementary_name ?? '')
+      || supplementaryValue !== (summary?.supplementary_amount ?? null)))
 
   return (
     <div dir="rtl">
@@ -569,8 +588,8 @@ export function GhabzDetailPage() {
           <BackButton to="/ghabz" />
         </Group>
       </Group>
-      <Paper shadow="sm" radius="lg" p="lg" mb="md" withBorder>
-        <Group justify="space-between" align="flex-start" mb="md">
+      <Paper shadow="sm" radius="lg" p="md" mb="md" withBorder>
+        <Group justify="space-between" align="flex-start" mb="sm">
           <div>
             <Text fw={700}>اطلاعات تکمیلی قبض</Text>
             <Text size="xs" c="dimmed" mt={3}>
@@ -581,8 +600,8 @@ export function GhabzDetailPage() {
           {saveExtras.isError && <Badge color="red" variant="light">خطا در ذخیره</Badge>}
         </Group>
 
-        <Grid gutter="md" align="stretch">
-          <Grid.Col span={{ base: 12, md: showPalletQuantity ? 4 : 6 }}>
+        <Grid gutter="sm" align="stretch">
+          <Grid.Col span={{ base: 12, md: showPalletQuantity ? 3 : showSupplementary ? 4 : 6 }}>
             <TextInput
               label="شناسه یکتا"
               inputMode="numeric"
@@ -594,7 +613,7 @@ export function GhabzDetailPage() {
               onChange={(e) => { setUniqeId(e.currentTarget.value); saveExtras.reset() }} />
           </Grid.Col>
           {showPalletQuantity && (
-            <Grid.Col span={{ base: 12, md: 4 }}>
+            <Grid.Col span={{ base: 12, md: 3 }}>
               <TextInput
                 label="تعداد پالت"
                 description={summary?.total_pallet_quantity == null
@@ -611,7 +630,7 @@ export function GhabzDetailPage() {
                 onChange={(e) => { setPalletQuantity(e.currentTarget.value); saveExtras.reset() }} />
             </Grid.Col>
           )}
-          <Grid.Col span={{ base: 12, md: showPalletQuantity ? 4 : 6 }}>
+          <Grid.Col span={{ base: 12, md: showPalletQuantity ? 3 : showSupplementary ? 4 : 6 }}>
             <Textarea
               label="توضیحات"
               minRows={2}
@@ -622,6 +641,28 @@ export function GhabzDetailPage() {
               styles={{ input: { minHeight: 72, resize: 'vertical' } }}
               onChange={(e) => { setDescription(e.currentTarget.value); saveExtras.reset() }} />
           </Grid.Col>
+          {showSupplementary && (
+            <Grid.Col span={{ base: 12, md: showPalletQuantity ? 3 : 4 }}>
+              <Input.Wrapper label="خدمات تکمیلی و غیر متعارف" size="md" error={supplementaryError}>
+              <Paper withBorder radius="md" p={8} h={72} shadow="none" role="group"
+                aria-label="خدمات تکمیلی و غیر متعارف"
+                style={{ background: 'var(--mantine-color-pink-0)', borderColor: 'var(--mantine-color-pink-2)', display: 'flex', alignItems: 'center' }}>
+                <Grid gutter={8}>
+                  <Grid.Col span={6}>
+                    <TextInput label="نام خدمت" size="xs" radius="sm"
+                      value={supplementaryName} maxLength={200} readOnly={!canEdit}
+                      onChange={(e) => { setSupplementaryName(e.currentTarget.value); saveExtras.reset() }} />
+                  </Grid.Col>
+                  <Grid.Col span={6}>
+                    <TextInput label="مبلغ (ریال)" placeholder="۰" size="xs" radius="sm"
+                      value={supplementaryAmount} inputMode="numeric" readOnly={!canEdit}
+                      onChange={(e) => { setSupplementaryAmount(normalizeDigits(e.currentTarget.value)); saveExtras.reset() }} />
+                  </Grid.Col>
+                </Grid>
+              </Paper>
+              </Input.Wrapper>
+            </Grid.Col>
+          )}
         </Grid>
         {saveExtras.isError && <Text c="red" size="sm" mt="xs">
           {errorMessage(saveExtras.error, 'ذخیره اطلاعات انجام نشد')}
@@ -631,7 +672,7 @@ export function GhabzDetailPage() {
             <Button
               radius="md"
               loading={saveExtras.isPending}
-              disabled={!summary || !extrasChanged || palletError != null}
+              disabled={!summary || !extrasChanged || palletError != null || supplementaryError != null}
               onClick={() => saveExtras.mutate()}
             >
               ذخیره اطلاعات

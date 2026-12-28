@@ -36,7 +36,7 @@ export function InvoiceDetailPage() {
           {data.export ? <>
             <Text size="sm">شماره کوتاژ: {data.export.record.kotazh}</Text>
             <Text size="sm">شماره پلاک: {data.export.record.plate} | نام راننده: {data.export.record.driver_name}</Text>
-            <Text size="sm">موبایل راننده: {data.export.record.driver_mobile} | تاریخ بار: {jalali(data.export.record.record_date)}</Text>
+            <Text size="sm">موبایل راننده: {data.export.record.driver_mobile} | تاریخ ثبت کالا: {jalali(data.export.record.record_date)}</Text>
             <Text size="sm">وزن اظهار: {quantity(data.export.record.declared_weight)} کیلوگرم | وزن باسکول: {quantity(data.export.record.scale_weight)} کیلوگرم</Text>
           </> : <InvoiceKotazhInput key={invoiceId} invoiceId={invoiceId} saved={data.header.buyer_kotath_code} />}</Paper>
       </SimpleGrid>

@@ -198,7 +198,7 @@ export interface AppModule {
 
 export const modules: AppModule[] = [
   {
-    key: 'exports', title: 'صادرات', description: 'ثبت بار صادراتی، صورتحساب و گزارش مستقل',
+    key: 'exports', title: 'صادرات', description: 'ثبت کالای صادراتی، صورتحساب و گزارش مستقل',
     route: '/exports', icon: IconInvoice, color: 'green', permission: 'exports.view',
   },
   {
