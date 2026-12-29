@@ -128,10 +128,32 @@ def service_charges(*, other, strip, night, diamound, vehicle, container_weights
     except ValueError as exc:
         raise ServiceTariffError(str(exc)) from exc
     if strict:
-        values = [r["price"] for group in (other, night, diamound, vehicle) for r in group]
-        values += [strip_price(r) for r in strip]
-        if any(to_decimal(v) is None or to_decimal(v) < 0 for v in values):
-            raise ServiceTariffError("تعرفه خدمات انتخاب‌شده ناقص یا نامعتبر است")
+        invalid = []
+        for label, group in [('سایر خدمات', other), ('توقف شبانه', night),
+                             ('دیماند', diamound), ('حق ورودی', vehicle)]:
+            for index, row in enumerate(group, 1):
+                price = to_decimal(row.get('price'))
+                if price is None or not price.is_finite() or price < 0:
+                    title = str(row.get('title') or '').strip()
+                    invalid.append(f'{label}، ردیف {index}' + (f' ({title})' if title else ''))
+        for index, row in enumerate(strip, 1):
+            price = to_decimal(strip_price(row))
+            if price is None or not price.is_finite() or price < 0:
+                kind = row.get('service_kind') or 'strip'
+                label = 'جرثقیل' if kind == 'crane' else row_label(row, kind)
+                carrier = str(row.get('number_hamel') or '').strip()
+                code = str(row.get('rate_code') or '').strip()
+                context = f'{label}، ردیف {index}'
+                if carrier:
+                    context += f'، حامل «{carrier}»'
+                if code:
+                    context += f'، کد تعرفه {code}'
+                if row.get('pricing_type') in ('unloading', 'loading'):
+                    context += '؛ نرخ گروه کالای مرتبط و تطبیق شماره حامل را بررسی کنید'
+                invalid.append(context)
+        if invalid:
+            raise ServiceTariffError('تعرفه خدمات انتخاب‌شده ناقص یا نامعتبر است: '
+                                     + ' | '.join(invalid))
 
     charges: list[ServiceCharge] = []
     for item in other:

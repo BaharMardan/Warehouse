@@ -624,7 +624,7 @@ SELECT j."id_tali_kala_strip" AS id, j."tali_id" AS tali_id,
             JOIN "fa_kala_price" p ON p."id_kala_price" = d."CODE_GROUPE_KALA"
             JOIN "FA_TALI_HEADER" h ON h."ID_TALI" = d."ID_HEADERS_TALI"
            WHERE d."ID_HEADERS_TALI" = j."tali_id"
-             AND d."NUMBER_HAMEL" = j."number_hamel" AND d."IS_DELETED" = 'no')
+             AND TRIM(d."NUMBER_HAMEL") = TRIM(j."number_hamel") AND d."IS_DELETED" = 'no')
          ELSE NULL END AS calculated_amount
 FROM "fa_tali_kala_strip" j
 LEFT JOIN "fa_kala_strip" k ON k."id_kala_strip" = j."kala_strip_id"

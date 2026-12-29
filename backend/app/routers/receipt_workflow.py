@@ -290,7 +290,7 @@ SELECT j."id_tali_kala_strip" AS id, j."pricing_type" AS pricing_type,
           FROM "FA_TALI_DETAILES" d JOIN "fa_kala_price" p
             ON p."id_kala_price" = d."CODE_GROUPE_KALA"
           JOIN "FA_TALI_HEADER" h ON h."ID_TALI" = d."ID_HEADERS_TALI"
-         WHERE d."ID_HEADERS_TALI" = j."tali_id" AND d."NUMBER_HAMEL" = j."number_hamel"
+         WHERE d."ID_HEADERS_TALI" = j."tali_id" AND TRIM(d."NUMBER_HAMEL") = TRIM(j."number_hamel")
            AND d."IS_DELETED" = 'no') AS unloading_amount,
        (SELECT SUM(CASE WHEN h."IS_VOLUMETRIC" IN ('yes', 'volumetric')
                         THEN NVL(COALESCE(d."ROW_PALLETS", d."NUMBER_PALLET"), 0)
@@ -298,7 +298,7 @@ SELECT j."id_tali_kala_strip" AS id, j."pricing_type" AS pricing_type,
           FROM "FA_TALI_DETAILES" d JOIN "fa_kala_price" p
             ON p."id_kala_price" = d."CODE_GROUPE_KALA"
           JOIN "FA_TALI_HEADER" h ON h."ID_TALI" = d."ID_HEADERS_TALI"
-         WHERE d."ID_HEADERS_TALI" = j."tali_id" AND d."NUMBER_HAMEL" = j."number_hamel"
+         WHERE d."ID_HEADERS_TALI" = j."tali_id" AND TRIM(d."NUMBER_HAMEL") = TRIM(j."number_hamel")
            AND d."IS_DELETED" = 'no') AS loading_amount
 FROM "fa_tali_kala_strip" j
 LEFT JOIN "fa_kala_strip" c ON c."id_kala_strip" = j."kala_strip_id"
