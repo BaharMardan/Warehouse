@@ -37,7 +37,7 @@ class _FakeTallyCursor:
         elif "SYSDATE" in sql:
             self._result = (self.now,)
         elif "GHABZ_SEQ" in sql:
-            assert 'IS_DELETED' not in sql, "sequence must span soft-deleted receipts"
+            assert '''"IS_DELETED" = 'no' '''.strip() in sql, 'only active receipts reserve child sequence numbers'
             self._result = ((self.highest_sequence or 0) + 1,)
         else:
             raise AssertionError(f"unexpected statement: {sql}")

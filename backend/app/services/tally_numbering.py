@@ -125,7 +125,8 @@ def sync_receipt_numbers(cursor, tally_id, number, previous_number, actor_id):
     if cursor.fetchone()[0]:
         raise HTTPException(409, 'برای اصلاح شماره تالی و قبض‌ها، ابتدا تمام صورتحساب‌های فعال این تالی را باطل کنید')
     for update in updates:
-        cursor.execute('SELECT 1 FROM "fa_ghabz_anbar_header" WHERE "GHABZ_NUMBER" = :receipt_number AND "ID_ghabz" <> :id',
+        from app.services.ghabz_numbering import RESERVES_NUMBER_SQL
+        cursor.execute('SELECT 1 FROM "fa_ghabz_anbar_header" WHERE "GHABZ_NUMBER" = :receipt_number AND "ID_ghabz" <> :id AND ' + RESERVES_NUMBER_SQL,
                        {'receipt_number': update['receipt_number'], 'id': update['id']})
         if cursor.fetchone():
             raise HTTPException(409, 'شماره قبض جدید قبلاً استفاده شده است')

@@ -120,12 +120,10 @@ backstop if this logic is ever bypassed.
 
 Soft deletes
 ------------
-The maximum is taken over *every* row for the tally, including soft-deleted
-ones. A deleted receipt keeps its number out of circulation permanently: the
-number was printed on paper and handed to a customer, so handing the same one
-out again would create two different physical documents with one identity.
-This also keeps the allocator consistent with UQ_FA_GHABZ_NUMBER, which does
-not filter soft deletes either.
+Only active receipts contribute to the child counter. Voiding all receipts for
+correction therefore restarts it at 1. Historical children retain their original
+printed numbers and primary keys; unique indexes reserve child numbers only for
+active documents. Masters retain their persistent slot even when voided.
 """
 
 from app.services.jalali import jalali_year
@@ -141,11 +139,12 @@ WHERE "ID_TALI" = :tali_id
 FOR UPDATE
 """
 
-# Deliberately unfiltered by IS_DELETED -- see the module docstring.
+# The caller holds the tally lock, so concurrent issues cannot reuse a live slot.
 NEXT_SEQUENCE_SQL = """
 SELECT NVL(MAX("GHABZ_SEQ"), 0) + 1
 FROM "fa_ghabz_anbar_header"
 WHERE "TALI_ID" = :tali_id
+  AND "IS_DELETED" = 'no'
 """
 
 DATABASE_NOW_SQL = "SELECT SYSDATE FROM DUAL"
@@ -172,18 +171,15 @@ def format_ghabz_number(year, tali_number: str, sequence: int) -> str:
         return f"{year}_{tali_number}"
     return f"{year}_{tali_number}_{sequence}"
 
-# Look the master up by the value that actually collides.
-#
-# UQ_FA_GHABZ_NUMBER is a plain UNIQUE on GHABZ_NUMBER and does not ignore
-# soft-deleted rows, so that column is what an insert trips over. Searching by
-# (TALI_ID, GHABZ_SEQ) instead can miss the offending row -- a receipt whose
-# GHABZ_SEQ was never set, or set to something other than 0, still owns its
-# number -- and the miss turns into ORA-00001 at insert time. Matching the
-# constraint's own key removes that whole class of mismatch.
-FIND_BY_NUMBER_SQL = """
+# Keep number lookups consistent with the database's reserved-number index.
+# Deleted child documents are history; deleted masters still reserve their slot.
+RESERVES_NUMBER_SQL = '''("IS_DELETED" = 'no' OR "GHABZ_SEQ" = 0
+    OR NVL("IS_MASTER", 'no') = 'yes')'''
+FIND_BY_NUMBER_SQL = f"""
 SELECT "ID_ghabz", "GHABZ_NUMBER", "IS_DELETED", NVL("IS_MASTER", 'no')
 FROM "fa_ghabz_anbar_header"
 WHERE "GHABZ_NUMBER" = :ghabz_number
+  AND {RESERVES_NUMBER_SQL}
 """
 
 
