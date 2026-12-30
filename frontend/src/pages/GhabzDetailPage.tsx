@@ -490,7 +490,10 @@ export function GhabzDetailPage() {
   const headerId = Number(id)
   const qc = useQueryClient()
   const { data: workflow } = useReceiptWorkflow(headerId)
-  const canEdit = usePermissions().can('ghabz.edit') && workflow != null && !['finalized', 'invoice_issued'].includes(workflow.status)
+  const { can } = usePermissions()
+  const canEdit = can('ghabz.edit') && workflow != null && !['finalized', 'invoice_issued'].includes(workflow.status)
+  const canEditSupplementary = can('ghabz.edit') && workflow != null
+    && workflow.status !== 'invoice_issued' && !workflow.invoice_id
   const [selectedLine, setSelectedLine] = useState<DetailRow | null>(null)
 
   const { data: summary } = useQuery({
@@ -541,23 +544,27 @@ export function GhabzDetailPage() {
 
   const saveExtras = useMutation({
     mutationFn: () => apiSend(`/ghabz/${headerId}/extras`, 'PUT', {
-      number_ghabz_uniqe: uniqeId.trim() === '' ? null : Number(normalizeDigits(uniqeId)),
-      description: description.trim() === '' ? null : description,
-      ...(showPalletQuantity ? { pallet_quantity: palletValue } : {}),
-      ...(showSupplementary ? {
+      ...(canEdit ? {
+        number_ghabz_uniqe: uniqeId.trim() === '' ? null : Number(normalizeDigits(uniqeId)),
+        description: description.trim() === '' ? null : description,
+        ...(showPalletQuantity ? { pallet_quantity: palletValue } : {}),
+      } : {}),
+      ...(showSupplementary && canEditSupplementary ? {
         supplementary_name: supplementaryName.trim() || null,
         supplementary_amount: supplementaryValue,
       } : {}),
     }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['ghabz-summary'] }), qc.invalidateQueries({ queryKey: ['receipt-workflow'] })]),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['ghabz-summary'] }),
+      qc.invalidateQueries({ queryKey: ['receipt-workflow'] }),
+      qc.invalidateQueries({ queryKey: ['invoice-preview', headerId] })]),
   })
 
   // The printed receipt number, not the table's primary key.
   const receiptNumber = summary?.ghabz_number ?? summary?.number_ghabz ?? null
   const createdBy = summary?.created_by_full_name?.trim() || summary?.created_by_username?.trim()
   const savedUniqueId = summary?.number_ghabz_uniqe == null ? '' : String(summary.number_ghabz_uniqe)
-  const extrasChanged = uniqeId.trim() !== savedUniqueId || description !== (summary?.description ?? '') || (showPalletQuantity && palletValue !== (summary?.pallet_quantity ?? null))
-    || (showSupplementary && (supplementaryName.trim() !== (summary?.supplementary_name ?? '')
+  const extrasChanged = (canEdit && (uniqeId.trim() !== savedUniqueId || description !== (summary?.description ?? '') || (showPalletQuantity && palletValue !== (summary?.pallet_quantity ?? null))))
+    || (showSupplementary && canEditSupplementary && (supplementaryName.trim() !== (summary?.supplementary_name ?? '')
       || supplementaryValue !== (summary?.supplementary_amount ?? null)))
 
   return (
@@ -650,12 +657,12 @@ export function GhabzDetailPage() {
                 <Grid gutter={8}>
                   <Grid.Col span={6}>
                     <TextInput label="نام خدمت" size="xs" radius="sm"
-                      value={supplementaryName} maxLength={200} readOnly={!canEdit}
+                      value={supplementaryName} maxLength={200} readOnly={!canEditSupplementary}
                       onChange={(e) => { setSupplementaryName(e.currentTarget.value); saveExtras.reset() }} />
                   </Grid.Col>
                   <Grid.Col span={6}>
                     <TextInput label="مبلغ (ریال)" placeholder="۰" size="xs" radius="sm"
-                      value={supplementaryAmount} inputMode="numeric" readOnly={!canEdit}
+                      value={supplementaryAmount} inputMode="numeric" readOnly={!canEditSupplementary}
                       onChange={(e) => { setSupplementaryAmount(normalizeDigits(e.currentTarget.value)); saveExtras.reset() }} />
                   </Grid.Col>
                 </Grid>
@@ -667,12 +674,12 @@ export function GhabzDetailPage() {
         {saveExtras.isError && <Text c="red" size="sm" mt="xs">
           {errorMessage(saveExtras.error, 'ذخیره اطلاعات انجام نشد')}
         </Text>}
-        {canEdit && (
+        {(canEdit || (showSupplementary && canEditSupplementary)) && (
           <Group justify="flex-start" mt="md">
             <Button
               radius="md"
               loading={saveExtras.isPending}
-              disabled={!summary || !extrasChanged || palletError != null || supplementaryError != null}
+              disabled={!summary || !extrasChanged || (canEdit && palletError != null) || supplementaryError != null}
               onClick={() => saveExtras.mutate()}
             >
               ذخیره اطلاعات

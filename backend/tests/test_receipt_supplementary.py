@@ -60,10 +60,10 @@ def extras_connection(monkeypatch, *, master='no', status='created', active=0):
 
 
 @pytest.mark.parametrize('master,status,active,code', [
-    ('yes', 'created', 0, 422), ('no', 'finalized', 0, 409),
+    ('yes', 'created', 0, 422), ('no', 'finalized', 1, 409),
     ('no', 'invoice_issued', 0, 409), ('no', 'created', 1, 409),
 ])
-def test_master_or_finalized_or_invoiced_service_cannot_be_changed(monkeypatch, master, status, active, code):
+def test_master_or_invoiced_service_cannot_be_changed(monkeypatch, master, status, active, code):
     conn, cur = extras_connection(monkeypatch, master=master, status=status, active=active)
     with pytest.raises(HTTPException) as exc:
         ghabz.update_ghabz_extras(1, ghabz.GhabzExtrasInput(supplementary_amount=100), {'id': 1})
@@ -73,15 +73,27 @@ def test_master_or_finalized_or_invoiced_service_cannot_be_changed(monkeypatch, 
 
 
 @pytest.mark.parametrize('amount', [0, 2000, None])
-def test_service_can_be_saved_or_cleared_on_editable_receipt(monkeypatch, amount):
-    conn, cur = extras_connection(monkeypatch)
+@pytest.mark.parametrize('status', ['created', 'sent_to_keeper', 'finalized'])
+def test_service_can_be_saved_or_cleared_before_invoice(monkeypatch, amount, status):
+    conn, cur = extras_connection(monkeypatch, status=status)
     monkeypatch.setattr(ghabz, '_rows_with_columns', lambda _: [{'supplementary_amount': amount}])
     result = ghabz.update_ghabz_extras(1, ghabz.GhabzExtrasInput(
         supplementary_name='name' if amount is not None else None, supplementary_amount=amount), {'id': 1})
     update = next(call for call in cur.execute.call_args_list if call.args[0].startswith('UPDATE'))
     assert update.args[1]['supplementary_amount'] == amount
+    assert '"PALLET_QUANTITY"' not in update.args[0]
     assert result['supplementary_amount'] == amount
     conn.commit.assert_called_once()
+
+
+def test_finalized_receipt_still_rejects_pallet_changes(monkeypatch):
+    conn, cur = extras_connection(monkeypatch, status='finalized')
+    with pytest.raises(HTTPException) as exc:
+        ghabz.update_ghabz_extras(1, ghabz.GhabzExtrasInput(
+            supplementary_amount=100, pallet_quantity=1), {'id': 1})
+    assert exc.value.status_code == 409
+    assert not any(call.args[0].lstrip().startswith('UPDATE') for call in cur.execute.call_args_list)
+    conn.commit.assert_not_called()
 
 
 def test_invoice_preview_keeps_full_extra_and_changes_hash(monkeypatch):
@@ -121,7 +133,7 @@ def test_invoice_preview_keeps_full_extra_and_changes_hash(monkeypatch):
 
 
 @pytest.mark.skipif(os.environ.get('WAREHOUSE_TEST_RECEIPTS_ORACLE') != '1', reason='opt-in local Oracle transaction test')
-def test_real_oracle_save_reload_zero_clear_and_finalization_guard(monkeypatch):
+def test_real_oracle_save_reload_before_invoice_and_invoice_guard(monkeypatch):
     from app.core.config import settings
     from app.core.db import get_connection
     from app.services import receipt_db as db
@@ -160,6 +172,14 @@ def test_real_oracle_save_reload_zero_clear_and_finalization_guard(monkeypatch):
                     if rows: assert rows[0].price == amount and rows[0].service_line is None
             with connection.cursor() as cur:
                 cur.execute('''UPDATE "fa_ghabz_anbar_header" SET "WORKFLOW_STATUS"='finalized'
+                    WHERE "ID_ghabz"=:rid''', {'rid': rid})
+            saved = ghabz.update_ghabz_extras(rid, ghabz.GhabzExtrasInput(
+                supplementary_name='پس از ثبت نهایی', supplementary_amount=230000), {'id': actor})
+            assert saved['supplementary_amount'] == 230000
+            with connection.cursor() as cur:
+                current, _, _ = db.receipt(cur, rid)
+                assert current['status'] == 'finalized' and current['supplementary_amount'] == 230000
+                cur.execute('''UPDATE "fa_ghabz_anbar_header" SET "WORKFLOW_STATUS"='invoice_issued'
                     WHERE "ID_ghabz"=:rid''', {'rid': rid})
             with pytest.raises(HTTPException) as exc:
                 ghabz.update_ghabz_extras(rid, ghabz.GhabzExtrasInput(supplementary_amount=1), {'id': actor})

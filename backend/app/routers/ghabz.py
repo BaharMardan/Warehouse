@@ -1193,8 +1193,8 @@ def update_ghabz_extras(
             if {'supplementary_name', 'supplementary_amount'} & provided.keys():
                 if receipt[0] == 'yes':
                     raise HTTPException(422, 'خدمات تکمیلی و غیر متعارف مخصوص قبض فقط برای قبض تفکیکی مجاز است')
-                if receipt[2] in ('finalized', 'invoice_issued'):
-                    receipt_db.conflict('خدمات تکمیلی و غیر متعارف قبض نهایی قابل تغییر نیست؛ ابتدا قبض را برای اصلاح بازگردانید')
+                if receipt[2] == 'invoice_issued':
+                    receipt_db.conflict('خدمات تکمیلی و غیر متعارف قبض دارای صورتحساب قابل تغییر نیست؛ ابتدا صورتحساب را باطل کنید')
                 cursor.execute('''SELECT COUNT(*) FROM "FA_SORAT_HESAB_HEADER"
                     WHERE "ID_GHABZ_ANBAR" = :hid AND NVL("SORAT_IS_DELETED", 'no') = 'no' ''',
                     {'hid': header_id})
