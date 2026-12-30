@@ -59,7 +59,7 @@ export function TallyHandlingSection({ tallyId }: { tallyId: number }) {
   const [craneAnswer, setCraneAnswer] = useState<'yes' | 'no'>('no')
   const [transport, setTransport] = useState<string | null>(null)
 
-  const { data: details = [] } = useQuery({
+  const { data: details = [], isSuccess: detailsLoaded } = useQuery({
     queryKey: ['tally-details', tallyId],
     queryFn: () => apiGet<Array<{ number_hamel: string | null; weighte: number | null; container_type: string | null }>>(`/tally/${tallyId}/details`),
   })
@@ -93,6 +93,20 @@ export function TallyHandlingSection({ tallyId }: { tallyId: number }) {
   })
   const freightRate = settings.find((item) => item.key === 'freight_rate')?.value_number
   const carriers = [...new Set(details.map((row) => row.number_hamel?.trim()).filter((value): value is string => Boolean(value)))]
+  const orphanedServices = detailsLoaded ? [
+    ...stripRows.map(row => ({ ...row, service_kind: 'strip' as Kind })),
+    ...stuffingRows.map(row => ({ ...row, service_kind: 'stuffing' as Kind })),
+    ...craneRows.map(row => ({ ...row, service_kind: 'crane' as Kind })),
+  ].filter(row => row.id > 0 && !row.is_auto_excess && !row.is_auto_empty
+    && !carriers.includes(row.number_hamel?.trim() || '')) : []
+  const removeOrphan = useMutation({
+    mutationFn: (id: number) => apiSend(`/tali-kala-strip/${id}`, 'DELETE'),
+    onSuccess: async () => {
+      await Promise.all(['strip', 'stuffing', 'crane'].map(kind =>
+        qc.invalidateQueries({ queryKey: ['tally-junction', kind, tallyId] })))
+      await qc.invalidateQueries({ queryKey: ['receipt-workflow'] })
+    },
+  })
   const carrierOptions = carriers.map((value) => ({ value, label: value }))
   const declaredWeight = details.filter((row) => row.number_hamel === carrier).reduce((sum, row) => sum + Number(row.weighte ?? 0), 0)
   const containerSizes = details
@@ -260,6 +274,22 @@ export function TallyHandlingSection({ tallyId }: { tallyId: number }) {
     </div>
     <div className="tally-detail-section-rule" />
     <Stack p="md" gap="xs">
+      {orphanedServices.length > 0 && <Alert color="orange" title="خدمات مربوط به شماره حامل قبلی">
+        <Text size="sm" mb="xs">این خدمات به هیچ‌یک از حامل‌های فعلی ردیف‌های کالا متصل نیستند و ممکن است مانع ثبت نهایی شوند. اگر با اصلاح شماره حامل دوباره خدمت ثبت کرده‌اید، خدمت قدیمی اضافی را حذف کنید.</Text>
+        <Stack gap="xs">{orphanedServices.map(row => <Group key={row.id} justify="space-between" gap="xs">
+          <Text size="sm">ردیف {row.id} — {row.pricing_type === 'unloading' || row.pricing_type === 'loading'
+            ? labels[row.pricing_type] : row.service_kind === 'crane' ? 'جرثقیل' : row.service_kind === 'strip' ? 'استریپ' : 'استافینگ'} — حامل <bdi dir="ltr">{row.number_hamel || 'ثبت نشده'}</bdi></Text>
+          {canEdit && <Button size="xs" color="red" variant="light"
+            disabled={removeOrphan.isPending}
+            loading={removeOrphan.isPending && removeOrphan.variables === row.id}
+            onClick={() => {
+              if (window.confirm(`فقط خدمت قدیمی ردیف ${row.id} برای حامل ${row.number_hamel || 'ثبت نشده'} حذف شود؟`)) {
+                removeOrphan.mutate(row.id)
+              }
+            }}>حذف خدمت قدیمی</Button>}
+        </Group>)}</Stack>
+        {removeOrphan.isError && <Text c="red" size="sm" mt="xs">{errorMessage(removeOrphan.error, 'حذف خدمت قدیمی انجام نشد.')}</Text>}
+      </Alert>}
       {carriers.length === 0 && <Text c="dimmed">ابتدا شماره حامل را در ردیف‌های کالا ثبت کنید.</Text>}
       {carriers.length > 0 && <Table.ScrollContainer minWidth={850}>
       <Table className="tally-handling-table" withTableBorder withColumnBorders>
